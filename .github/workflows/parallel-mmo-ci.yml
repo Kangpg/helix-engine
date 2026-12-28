@@ -13,8 +13,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Configure independent C++ experiment without protocol dependencies
-        run: cmake -S cpp -B build/parallel -DCMAKE_BUILD_TYPE=Release -DHELIX_BUILD_PROTOCOL=OFF -DHELIX_BUILD_PARALLEL_MMO=ON
+        run: cmake -S cpp -B build/parallel -DCMAKE_BUILD_TYPE=Release -DHELIX_BUILD_PROTOCOL=OFF -DHELIX_BUILD_PARALLEL_MMO=ON -DHELIX_BUILD_TESTS=ON
       - name: Build
         run: cmake --build build/parallel --config Release --parallel 2
       - name: Test legacy and staged worlds
-        run: ctest --test-dir build/parallel -C Release --output-on-failure
+        run: ctest --test-dir build/parallel -C Release --no-tests=error --output-on-failure

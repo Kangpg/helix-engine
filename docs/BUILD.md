@@ -1,6 +1,6 @@
 # 빌드와 검증
 
-> 갱신: 2026-11-04. 모든 명령은 저장소 루트 기준이다. 과거 검증 이력은 [Phase 기록](phases/)에 보존한다.
+> 갱신: 2026-12-28. 모든 명령은 저장소 루트 기준이다. 과거 검증 이력은 [Phase 기록](phases/)에 보존한다.
 
 ## 요구 환경과 독립 빌드
 
@@ -9,30 +9,53 @@ C++은 CMake 3.21 이상·C++20 컴파일러가 필요하다. Windows 정본은 
 | 구성 | 기본값 | 의존성과 출력 |
 |---|---|---|
 | C++ Engine·기존 MMO | ON | 정적 `helix::helix`, `helix::mmo` |
-| `HELIX_BUILD_PROTOCOL` | ON | 고정 Protobuf 36.2/protoc 복원, MMO 네트워크 샘플 |
+| `HELIX_BUILD_PROTOCOL` | ON | 고정 Protobuf 36.2/protoc 사용. 샘플을 켜면 MMO 서버 포함 |
 | `HELIX_BUILD_FLATBUFFERS` | ON | Protocol 사용 시 고정 FlatBuffers adapter |
 | `HELIX_BUILD_CAPI` | OFF | C ABI 공유 라이브러리, C# 실행 경로와 별개 |
 | `HELIX_BUILD_BENCHMARKS` | OFF | native 직렬화 benchmark |
-| `HELIX_BUILD_PARALLEL_MMO` | OFF | Taskflow 4.1.0 복원, `helix::mmo_parallel`·테스트·도메인 benchmark |
+| `HELIX_BUILD_PARALLEL_MMO` | OFF | Taskflow 4.1.0과 `helix::mmo_parallel`. 테스트와 도메인 벤치마크는 각각 테스트, 샘플 옵션을 따름 |
+| `HELIX_BUILD_SAMPLES` | OFF | 샘플·데모 실행 파일(`03 Samples`) |
+| `HELIX_BUILD_TESTS` | OFF | 테스트 실행 파일과 CTest 등록(`04 Tests`). `BUILD_TESTING=OFF`이면 생성하지 않음 |
 
-첫 복원에는 네트워크 연결이 필요하다. KCP 구현 소스는 저장소에 포함되어 있다.
+루트와 `cpp/` 직접 구성, `add_subdirectory` 모두 샘플과 테스트를 명시적으로 켠다. 기존 CMake 캐시의 값은 유지된다. KCP 소스는 저장소에 있고 최초 외부 의존성 복원에는 Git과 네트워크 연결이 필요하다.
 
 ## Windows C++
 
+### 개발용 솔루션
+
+저장소 루트에서 `./Setup.cmd`를 실행한다. `cmake/dependencies`가 Protobuf·Abseil·utf8_range와 protoc·FlatBuffers·flatc를 별도 빌드해 `build/helix-deps`에 설치한다. 엔진을 Debug와 Release로 빌드해 `build/SDK`에 설치하고 예제 솔루션까지 생성한다. 외부 패키지의 버전이나 빌드 도구가 바뀌면 다시 실행한다.
+
+| 열 파일 | 용도 |
+|---|---|
+| `build/Helix/Helix.slnf` | 기본 4개 라이브러리와 활성화한 선택 모듈만 표시 |
+| `build/GameServer/GameServer.slnf` | 설치한 SDK를 쓰는 독립 C++ 앱 한 개. F5로 실행 |
+| `build/windows-x64/helix-engine.sln` | 별도 전체 검증 구성. 샘플, 테스트, 외부 의존성까지 확인 |
+
+필터는 CMake가 생성한다. 원본 `.sln`에는 빌드 보조 프로젝트가 포함된다. 개발용 `windows-x64`와 기존 `windows-x64-engine-only` 프리셋은 사전 설치한 패키지를 사용한다. 개발용 SDK를 수정한 뒤에는 사용하는 구성에 맞춰 다시 설치하고 앱을 빌드한다.
+
 ```powershell
 cmake --preset windows-x64
-cmake --build --preset windows-release --parallel 8
-ctest --test-dir build/windows-x64 -C Release --output-on-failure
+cmake --build --preset windows-release --parallel 4
+cmake --install build/Helix --config Release --prefix build/SDK
+cmake --build build/GameServer --config Release
 ```
 
-Debug는 `windows-debug` 빌드 프리셋과 `ctest -C Debug`를 사용한다. 서버 출력은 `build/windows-x64/<구성>/`에 생성된다.
+Debug에서는 `windows-debug`와 `--config Debug`를 사용한다. 별도 SDK 소비자에게는 `build/SDK`와 `build/helix-deps` 두 경로를 `CMAKE_PREFIX_PATH`에 전달한다. gRPC·Kafka 모듈은 의존성을 별도 준비한 경우에만 `HELIX_BUILD_SERVICES=ON`으로 켠다.
 
-Visual Studio에서는 `build/windows-x64/helix-engine.sln`을 연다. 프로젝트는 `01 Engine`, `02 Modules`, `03 Samples`, `04 Tests`, `05 Benchmarks`, `90 Dependencies`, `99 CMake` 폴더로 나뉜다. 선택한 빌드 옵션에 해당하는 타깃이 있는 폴더만 생성한다. 외부 라이브러리는 Dependencies 아래에 묶이며, CMake로 재생성해도 분류가 유지된다. 이 분류는 타깃 표시만 바꾸며 빌드·링크 관계는 유지한다.
+### 전체 빌드와 테스트
+
+`windows-x64-full`은 Setup 없이도 원본 의존성을 복원한다. 기존 통신 도구와 같은 `build/windows-x64`를 사용한다. Debug는 `windows-full-debug`와 `-C Debug`로 바꾼다.
+
+```powershell
+cmake --preset windows-x64-full
+cmake --build --preset windows-full-release --parallel 4
+ctest --test-dir build/windows-x64 -C Release --no-tests=error --output-on-failure
+```
 
 C++만 별도 디렉터리에서 구성할 때:
 
 ```powershell
-cmake -S cpp -B build/cpp -G "Visual Studio 17 2022" -A x64
+cmake -S cpp -B build/cpp -DHELIX_BUILD_TESTS=ON -DHELIX_BUILD_SAMPLES=ON -G "Visual Studio 17 2022" -A x64
 cmake --build build/cpp --config Release --parallel 8
 ctest --test-dir build/cpp -C Release --output-on-failure
 ```
@@ -42,7 +65,7 @@ ctest --test-dir build/cpp -C Release --output-on-failure
 ## Linux C++
 
 ```sh
-cmake -S cpp -B build/cpp-linux -DCMAKE_BUILD_TYPE=Release
+cmake -S cpp -B build/cpp-linux -DHELIX_BUILD_TESTS=ON -DHELIX_BUILD_SAMPLES=ON -DCMAKE_BUILD_TYPE=Release
 cmake --build build/cpp-linux --parallel 2
 ctest --test-dir build/cpp-linux --output-on-failure
 ```
@@ -57,7 +80,7 @@ dotnet run --project csharp/samples/Helix.Echo -c Release -- config/helix.toml
 dotnet run --project csharp/tests/Helix.Tests -c Release
 ```
 
-`helix.dll`이나 C++ 빌드 출력이 필요하지 않다. C# 테스트는 실행형 테스트 프로젝트다. 선택 직렬화 모듈은 [예제 메시지 계약](SERIALIZATION.md), 별도 benchmark 명령은 [성능 측정 가이드](BENCHMARKS.md)를 따른다. C++ 병렬 변경만 검증할 때 이 관리 빌드를 수행할 필요는 없다.
+`helix.dll`이나 C++ 빌드 출력이 필요하지 않다. C# 테스트는 실행형 테스트 프로젝트다(`dotnet test`로는 실행되지 않는다). 샘플·테스트를 뺀 라이브러리 5개만 열거나 빌드하려면 솔루션 필터 `csharp/Helix.Engine.slnf`를 사용한다. 선택 직렬화 모듈은 [예제 메시지 계약](SERIALIZATION.md), 별도 benchmark 명령은 [성능 측정 가이드](BENCHMARKS.md)를 따른다. C++ 병렬 변경만 검증할 때 이 관리 빌드를 수행할 필요는 없다.
 
 ## 실제 통신과 성능
 
@@ -93,8 +116,8 @@ cmake --install build/cpp --config Release --prefix D:/sdk/helix
 ## 선택 C++ 병렬 월드
 
 ```powershell
-cmake --preset windows-x64 -DHELIX_BUILD_PARALLEL_MMO=ON
-cmake --build --preset windows-release --parallel 8
+cmake --preset windows-x64-full -DHELIX_BUILD_PARALLEL_MMO=ON
+cmake --build --preset windows-full-release --parallel 8
 ctest --test-dir build/windows-x64 -C Release --output-on-failure
 $env:HELIX_MMO__EXECUTION="parallel"
 ./build/windows-x64/Release/helix_world_server.exe config/helix.toml
@@ -105,7 +128,7 @@ Remove-Item Env:HELIX_MMO__EXECUTION
 프로토콜 없이 도메인만 검증할 수도 있다.
 
 ```powershell
-cmake -S cpp -B build/parallel -DHELIX_BUILD_PROTOCOL=OFF -DHELIX_BUILD_PARALLEL_MMO=ON
+cmake -S cpp -B build/parallel -DHELIX_BUILD_TESTS=ON -DHELIX_BUILD_PROTOCOL=OFF -DHELIX_BUILD_PARALLEL_MMO=ON
 cmake --build build/parallel --config Release --parallel 8
 ctest --test-dir build/parallel -C Release --output-on-failure
 ```

@@ -4,6 +4,30 @@ include_guard(GLOBAL)
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 set_property(GLOBAL PROPERTY PREDEFINED_TARGETS_FOLDER "99 CMake")
 
+# Visual Studio filters reference generated projects by path relative to the solution.
+function(helix_write_solution_filter name)
+	set(_projects)
+	foreach(_target IN LISTS ARGN)
+		if(TARGET "${_target}")
+			get_target_property(_dir "${_target}" BINARY_DIR)
+			file(RELATIVE_PATH _path "${CMAKE_BINARY_DIR}" "${_dir}/${_target}.vcxproj")
+			string(REPLACE "/" "\\\\" _path "${_path}")
+			list(APPEND _projects "\"${_path}\"")
+		endif()
+	endforeach()
+	list(JOIN _projects ",\n      " _entries)
+	file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/${name}.slnf" CONTENT
+"{
+  \"solution\": {
+    \"path\": \"${CMAKE_PROJECT_NAME}.sln\",
+    \"projects\": [
+      ${_entries}
+    ]
+  }
+}
+")
+endfunction()
+
 function(helix_group_ide_targets directory)
 	get_property(_targets DIRECTORY "${directory}" PROPERTY BUILDSYSTEM_TARGETS)
 	foreach(_target IN LISTS _targets)

@@ -34,8 +34,8 @@ dotnet run --project csharp/benchmarks/Helix.SerializationBenchmarks -c Release 
 # BenchmarkDotNet 정식 측정 (시간이 더 필요)
 dotnet run --project csharp/benchmarks/Helix.SerializationBenchmarks -c Release -- --filter "*" --artifacts out/serialization-bdn
 # 공식 flatc 25.2.10 경로를 전달하는 선택 C++ benchmark
-cmake --preset windows-x64 -DHELIX_BUILD_BENCHMARKS=ON -DHELIX_FLATC_EXECUTABLE=D:/tools/flatc.exe
-cmake --build --preset windows-release --target helix_serialization_benchmark helix_echo_phase1
+cmake --preset windows-x64-full -DHELIX_BUILD_BENCHMARKS=ON -DHELIX_FLATC_EXECUTABLE=D:/tools/flatc.exe
+cmake --build --preset windows-full-release --target helix_serialization_benchmark helix_echo_phase1
 ./build/windows-x64/Release/helix_serialization_benchmark.exe 10000 9 out/serialization-native.csv
 python tools/backend_benchmark.py
 python tools/serialization_report.py
@@ -56,8 +56,8 @@ C#은 별도 `Helix.WireBenchmarks`에서 BenchmarkDotNet 54개 조건과 manage
 ```powershell
 dotnet build csharp/benchmarks/Helix.WireBenchmarks/Helix.WireBenchmarks.csproj -c Release -m:1
 dotnet csharp/benchmarks/Helix.WireBenchmarks/bin/Release/net10.0/Helix.WireBenchmarks.dll --smoke
-cmake --preset windows-x64 -DHELIX_BUILD_BENCHMARKS=ON
-cmake --build --preset windows-release --target helix_wire_benchmark helix_wire_allocation_probe
+cmake --preset windows-x64-full -DHELIX_BUILD_BENCHMARKS=ON
+cmake --build --preset windows-full-release --target helix_wire_benchmark helix_wire_allocation_probe
 python tools/wire_native_benchmark.py
 # 위 native 측정/빌드가 끝난 뒤 순차 실행
 dotnet csharp/benchmarks/Helix.WireBenchmarks/bin/Release/net10.0/Helix.WireBenchmarks.dll --out out/wire-managed.json

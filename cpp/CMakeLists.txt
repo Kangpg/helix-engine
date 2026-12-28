@@ -18,15 +18,17 @@ option(HELIX_BUILD_BENCHMARKS "Build optional native serialization benchmarks" O
 option(HELIX_BUILD_PARALLEL_MMO "Build the experimental C++ Taskflow MMO module" OFF)
 option(HELIX_BUILD_SERVICES "Build optional gRPC and Kafka service adapters" OFF)
 
-# 샘플·테스트는 이 저장소를 직접 구성할 때만 기본 ON.
-# 다른 프로젝트가 add_subdirectory로 포함하면 라이브러리만 빌드한다.
-if(CMAKE_SOURCE_DIR STREQUAL HELIX_SOURCE_ROOT OR CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
-	set(_helix_standalone ON)
-else()
-	set(_helix_standalone OFF)
+option(HELIX_BUILD_SAMPLES "Build sample and demo executables" OFF)
+option(HELIX_BUILD_TESTS "Build tests (also requires BUILD_TESTING)" OFF)
+set(HELIX_DEPS_PREFIX "" CACHE PATH "Prebuilt protocol dependencies for the development solution")
+if(HELIX_DEPS_PREFIX AND HELIX_BUILD_PROTOCOL)
+	list(PREPEND CMAKE_PREFIX_PATH "${HELIX_DEPS_PREFIX}")
+	if(NOT EXISTS "${HELIX_DEPS_PREFIX}/lib/cmake/protobuf/protobuf-config.cmake")
+		message(FATAL_ERROR "Missing prebuilt Protobuf. Run Setup.cmd from the repository root first.")
+	endif()
+	set(HELIX_PROTOC_EXECUTABLE "${HELIX_DEPS_PREFIX}/bin/protoc${CMAKE_EXECUTABLE_SUFFIX}")
+	set(HELIX_FLATC_EXECUTABLE "${HELIX_DEPS_PREFIX}/bin/flatc${CMAKE_EXECUTABLE_SUFFIX}")
 endif()
-option(HELIX_BUILD_SAMPLES "Build sample and demo executables" ${_helix_standalone})
-option(HELIX_BUILD_TESTS "Build tests (also requires BUILD_TESTING)" ${_helix_standalone})
 set(HELIX_ENABLE_TESTS OFF)
 if(HELIX_BUILD_TESTS)
 	include(CTest)
@@ -56,3 +58,8 @@ if(HELIX_BUILD_BENCHMARKS)
 endif()
 
 helix_group_ide_targets("${CMAKE_CURRENT_SOURCE_DIR}")
+if(CMAKE_GENERATOR MATCHES "^Visual Studio" AND
+	(CMAKE_SOURCE_DIR STREQUAL HELIX_SOURCE_ROOT OR CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR))
+	helix_write_solution_filter(Helix helix helix_mmo helix_protocol helix_protocol_flatbuffers
+		helix_services helix_mmo_parallel helix_capi)
+endif()

@@ -26,9 +26,9 @@ jobs:
           python-version: '3.12'
       - name: Build native engine and generated protocol
         run: |
-          cmake -S . -B build/interop -DCMAKE_BUILD_TYPE=Debug
+          cmake -S . -B build/interop -DCMAKE_BUILD_TYPE=Debug -DHELIX_BUILD_SAMPLES=ON -DHELIX_BUILD_TESTS=ON
           cmake --build build/interop --config Debug --parallel 2
-          ctest --test-dir build/interop -C Debug --output-on-failure
+          ctest --test-dir build/interop -C Debug --no-tests=error --output-on-failure
       - name: Verify shared FlatBuffers schema generation
         shell: pwsh
         run: |

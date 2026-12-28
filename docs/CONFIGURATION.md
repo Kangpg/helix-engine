@@ -1,6 +1,6 @@
 # 설정 레퍼런스
 
-> 갱신: 2026-11-04. 범용 엔진의 연결·버퍼·프레이밍·로그 설정과 선택 모듈의 설정을 설명한다. 현재 지원 범위는 [README](../README.md)를 따른다. C#에는 platform backend 설정이 적용되지 않으며 KCP/cluster와 C++ 병렬 실행 설정은 미지원이다.
+> 갱신: 2026-12-28. 범용 엔진의 연결·버퍼·프레이밍·로그 설정과 선택 모듈의 설정을 설명한다. 현재 지원 범위는 [README](../README.md)를 따른다. C#에는 platform backend 설정이 적용되지 않으며 KCP/cluster와 C++ 병렬 실행 설정은 미지원이다.
 
 Helix는 **코드 밖 설정**을 원칙으로 한다. 레이어링(12-factor):
 
@@ -8,7 +8,8 @@ Helix는 **코드 밖 설정**을 원칙으로 한다. 레이어링(12-factor):
 코드 기본값  →  TOML 파일  →  환경변수 오버라이드
 ```
 
-- 파일은 `Server::LoadConfig("config/helix.toml")`에 넘긴 경로. 파일이 없으면 기본값으로 진행(에러 아님).
+- C++ `helix::Server` 기본 생성자가 실행 파일 옆의 `config/helix_setup.toml`을 자동으로 읽는다. 파일을 열 수 없거나 검증에 실패하면 `Run()`은 `Status::ConfigError`를 반환한다. 원본은 [GameServer/config/helix_setup.toml](../GameServer/config/helix_setup.toml)이다.
+- 기존 `Server::LoadConfig("config/helix.toml")`은 지정한 경로를 사용한다. 상대 경로는 작업 디렉터리 기준이며, 파일이 없으면 기본값과 환경변수를 사용한다.
 - 환경변수 규칙: **`HELIX_<SECTION>__<KEY>`** (대문자, 구분자는 언더스코어 **2개**).
   - 예: `HELIX_NETWORK__PORT=6000`, `HELIX_LOGGING__LEVEL=debug`, `HELIX_CLUSTER__ENABLED=true`
 - 파서는 TOML/INI 공통 부분집합(`[section]` + `key = value`, `#`/`;` 주석, 인라인 주석 제거, 따옴표 해제)을 지원.

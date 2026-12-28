@@ -1,0 +1,41 @@
+# GameServer 실행 파일 기준 config/helix_setup.toml
+# 환경변수 예시 HELIX_NETWORK__PORT=6000
+
+[network]
+ip = "0.0.0.0"
+port = 5000
+transport = "tcp"
+backend = "auto"
+max_connections = 10000
+backlog = 128
+io_threads = 0
+concurrent_accepts = 16
+
+[rio]
+buffer_size = 16384
+completion_queue_size = 32768
+
+[buffers]
+recv_buffer_size = 8192
+max_send_queue = 1024
+
+[framing]
+header_size = 4
+big_endian = true
+max_message_size = 1048576
+
+[logging]
+level = "info"
+sink = "stdout"
+file = "helix.log"
+
+[shutdown]
+drain_timeout_ms = 5000
+
+[cluster]
+enabled = false
+backend = "redis"
+url = "redis://127.0.0.1:6379/0"
+node_id = 0
+session_ttl_sec = 30
+heartbeat_ms = 10000

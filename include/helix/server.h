@@ -5,13 +5,13 @@
 //
 // 사용 예 (구매 업체가 작성하는 전부):
 //
-//   class MyApp : public helix::IServerApp {
+//   class GameServer : public helix::IServerApp {
 //     void OnMessage(helix::Session& s, helix::ByteSpan m) override { s.Send(m); }
 //   };
 //
 //   int main() {
-//     return helix::Server::LoadConfig("./config/helix.toml")
-//                .Run(std::make_unique<MyApp>());
+//     helix::Server server;
+//     return server.Run(std::make_unique<GameServer>());
 //   }
 //
 // 구현은 pimpl 뒤에 숨긴다 — 이 헤더에는 저수준/플랫폼 타입이 없다.
@@ -35,8 +35,10 @@ namespace helix
 	class Server
 	{
 	public:
-		// 설정 파일(TOML) + 환경변수 오버라이드로 서버를 구성한다.
-		// 파일이 없거나 검증 실패 시, 이후 Run()이 Status::ConfigError로 종료.
+		// 실행 파일 옆 config/helix_setup.toml을 자동으로 읽는다. 읽기·검증 실패 시 Run은 ConfigError.
+		Server();
+
+		// 지정한 경로를 사용한다. 파일이 없으면 기본값과 환경변수로 구성한다.
 		[[nodiscard]] static Server LoadConfig(std::string_view configPath = "./config/helix.toml");
 
 		Server(Server&&) noexcept;
@@ -74,7 +76,7 @@ namespace helix
 		[[nodiscard]] std::optional<std::string> ClusterKvGet(std::string_view key);
 
 	private:
-		Server() noexcept;
+		explicit Server(std::optional<std::string_view> configPath);
 		struct Impl;
 		std::unique_ptr<Impl> _impl;
 	};

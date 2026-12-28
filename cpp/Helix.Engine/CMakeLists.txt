@@ -6,8 +6,8 @@
 # Windows IOCP / Linux epoll 코어. C#은 별도 관리 엔진 프로젝트로 빌드한다.
 #
 # 빌드:
-#   cmake --preset windows-x64
-#   cmake --build --preset windows-debug
+#   cmake --preset windows-x64-full
+#   cmake --build --preset windows-full-debug
 # 산출물: build/windows-x64/.../helix_echo_phase1(.exe)
 # =============================================================================
 

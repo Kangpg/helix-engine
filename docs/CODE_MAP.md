@@ -1,5 +1,5 @@
 # helix-engine — 코드 지도 (CODE_MAP)
-> 코드와 불일치 시 코드가 정본. 갱신일: 2026-11-04
+> 코드와 불일치 시 코드가 정본. 갱신일: 2026-12-28
 
 ## 개요 (레이어 한눈에)
 
@@ -61,7 +61,7 @@ C++ 코어는 INetBackend/ITransport/IBackplane에 의존하고 각 구현을 �
 
 ### server.h — 서버 부트스트랩 진입점(pimpl로 저수준 타입 은닉) (공개)
 - `Server` (클래스) — 설정 로드·실행·세션 조회·scale-out 동작의 공개 파사드(SRP: 부트스트랩/위임).
-  - `FromConfig(configPath)` — TOML+환경변수로 서버를 구성한다(검증 실패 시 Run이 ConfigError). (공개, static)
+  - `Server()` / `LoadConfig(configPath)` — 기본 생성 시 실행 파일 옆 필수 설정을 자동으로 읽는다. 별도 경로는 정적 팩토리로 지정한다.
   - `Run(app)` — 앱을 붙여 Stop/시그널까지 블로킹 실행하고 종료코드를 돌려준다. (공개)
   - `Stop()` — 다른 스레드/시그널 핸들러에서 graceful shutdown을 트리거한다. (공개)
   - `FindSession(id)` — SessionId로 활성 세션을 조회한다(없으면 nullptr). (공개)
@@ -110,7 +110,7 @@ C++ 코어는 INetBackend/ITransport/IBackplane에 의존하고 각 구현을 �
 - `helix_server` (struct, 핸들 정의) — 공개 `Server` + 저장된 콜백 묶음을 담는 불투명 핸들 실체.
   - `MapStatus(st)` — `helix::Status`를 `helix_status`로 매핑한다.
   - `helix_abi_version()` — `HELIX_ABI_VERSION` 상수를 돌려준다.
-  - `helix_server_create(...)` — `Server::FromConfig`를 호출해 핸들을 할당한다(예외→INTERNAL).
+  - `helix_server_create(...)` — `Server::LoadConfig`를 호출해 핸들을 할당한다(예외→INTERNAL).
   - `helix_server_set_callbacks(...)` — on_message 필수 검사 후 콜백을 저장한다.
   - `helix_server_run(...)` — `CallbackApp`을 만들어 `Server::Run`을 호출한다(예외 차단).
   - `helix_server_stop/destroy(...)` — Stop을 위임하거나 핸들을 delete한다.
@@ -204,7 +204,8 @@ C++ 코어는 INetBackend/ITransport/IBackplane에 의존하고 각 구현을 �
   - `ParseUInt(s, def)` / `ParseBool(s, def)` — 문자열을 정수/불리언으로 안전 파싱한다.
 - `ConfigLoader` (클래스, 멤버 구현)
   - `Value(section, key, def)` — 환경변수→파일값→기본값 순으로 설정값을 조회한다.
-  - `Load(path)` — 파일을 INI/TOML 부분집합으로 파싱→오버라이드→검증한다(실패 시 nullopt+에러 메시지).
+  - `LoadSetup()` — 실행 파일 디렉터리 아래 `config/helix_setup.toml`을 열고, 읽을 수 없으면 실패한다.
+  - `Load(path)` / `Parse(in)` — 지정 경로의 파일을 열고 두 진입점에 공통 파싱·환경변수 적용·검증을 제공한다.
 
 ### EngineConfig.h — 엔진 설정 스키마 + 로더 선언(12-factor 레이어링)
 - `EngineConfig` (struct) — 외부화된 모든 튜닝값(network/buffers/framing/logging/shutdown/cluster 섹션).
@@ -222,7 +223,7 @@ C++ 코어는 INetBackend/ITransport/IBackplane에 의존하고 각 구현을 �
   - `ParseBackend(s)` — "iocp"/"iocp_rio"/"epoll" 문자열을 `IoBackendKind`로 파싱한다.
   - `ParseTransport(s)` — "kcp"/"quic" 문자열을 `TransportType`로 파싱한다(그 외 Tcp).
 - `Server::Impl` (struct) — pimpl 실체(설정 경로/ServerCoreConfig/ServerCore/앱/설정오류 플래그).
-  - `FromConfig(configPath)` — ConfigLoader로 설정을 읽어 로거를 초기화하고 ServerCoreConfig로 매핑한다.
+  - `Server()` / `LoadConfig(configPath)` — 공통 생성자에서 ConfigLoader를 호출하고 로거 초기화와 ServerCoreConfig 매핑을 수행한다.
   - `Run(app)` — 설정 오류면 거부, 아니면 ServerCore를 만들어 Start→OnStart→Run→OnStop 한다.
   - `Stop()` — ServerCore에 Stop을 위임한다.
   - `FindSession/SessionCount/RouteToSession/PublishDataVersion/ClusterKvSet/ClusterKvGet(...)` — ServerCore에 각 동작을 위임한다.
@@ -493,7 +494,9 @@ C++ 코어는 INetBackend/ITransport/IBackplane에 의존하고 각 구현을 �
 
 ### CMakeLists.txt / Helix.Engine/CMakeLists.txt
 - C++ 엔진·MMO·샘플·CTest를 구성한다. 루트 CMake는 기존 프리셋 진입점으로 cpp를 호출한다.
-- `cmake/HelixIdeFolders.cmake`는 루트·독립 C++ 솔루션에 엔진/모듈/샘플/테스트/벤치마크/외부 의존성/CMake 폴더를 지정한다. 타깃의 FOLDER 표시 속성만 설정하며 imported·alias 타깃은 순회에서 제외한다.
+- `Setup.cmd` / `cmake/dependencies/CMakeLists.txt` — Windows 외부 라이브러리와 도구를 별도로 빌드하고 개발용 SDK 및 예제를 구성한다.
+- `cmake/HelixIdeFolders.cmake` — 생성 솔루션의 폴더를 분류하고 선택된 라이브러리만 여는 `Helix.slnf`를 생성한다. 샘플과 테스트는 `windows-x64-full`에서 켠다.
+- `GameServer/CMakeLists.txt` / `main.cpp` — 설치 SDK만 참조하는 독립 echo 예제와 앱 전용 `GameServer.slnf`를 제공한다.
 - HELIX_BUILD_CAPI가 ON일 때만 C ABI 공유 라이브러리를 생성한다. public include는 include/이며 src/와 KCP include는 PRIVATE다.
 
 ### Helix.Mmo/include/helix/mmo/types.h

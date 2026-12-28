@@ -117,8 +117,8 @@ Client body는 Move/Attack/Look, Server body는 Welcome/Reply/State다. body 종
 ```powershell
 # 공식 같은 버전 flatc로 관리 생성 파일 재생성 (편집 금지)
 ./tools/generate_serialization_schema.ps1 -Flatc ./build/flatc/flatc.exe
-cmake --preset windows-x64 -DHELIX_FLATC_EXECUTABLE=D:/tools/flatc.exe
-cmake --build --preset windows-debug
+cmake --preset windows-x64-full -DHELIX_FLATC_EXECUTABLE=D:/tools/flatc.exe
+cmake --build --preset windows-full-debug
 ```
 
 C++ 생성 파일은 build 안, C# 생성 파일은 adapter의 Generated에 저장한다. flatc 경로를 생략하면 고정된 upstream source로 compiler를 빌드한다. benchmark의 `world_state.fbs`는 측정 전용으로 별도 유지한다. 운영 adapter는 verifier·envelope·VersionTolerant 및 DTO mapping을 포함하므로 과거 bare-state benchmark 배율을 그대로 적용하지 않는다.

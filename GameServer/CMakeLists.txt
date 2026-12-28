@@ -1,0 +1,26 @@
+cmake_minimum_required(VERSION 3.21)
+project(GameServer LANGUAGES CXX)
+
+find_package(helix CONFIG REQUIRED)
+set(setup config/helix_setup.toml)
+add_executable(GameServer main.cpp "${setup}")
+source_group(config FILES "${setup}")
+target_link_libraries(GameServer PRIVATE helix::helix)
+if(MSVC)
+	target_compile_options(GameServer PRIVATE /utf-8)
+endif()
+
+# Regenerate on TOML-only edits. Only the editable source appears in the IDE.
+if(CMAKE_CONFIGURATION_TYPES)
+	foreach(config IN LISTS CMAKE_CONFIGURATION_TYPES)
+		configure_file("${setup}" "${config}/${setup}" COPYONLY)
+	endforeach()
+else()
+	configure_file("${setup}" "${setup}" COPYONLY)
+endif()
+if(CMAKE_GENERATOR MATCHES "^Visual Studio")
+	set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT GameServer)
+	set_property(TARGET GameServer PROPERTY VS_DEBUGGER_WORKING_DIRECTORY "$<TARGET_FILE_DIR:GameServer>")
+	file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/GameServer.slnf" CONTENT
+		"{\"solution\":{\"path\":\"GameServer.sln\",\"projects\":[\"GameServer.vcxproj\"]}}\n")
+endif()

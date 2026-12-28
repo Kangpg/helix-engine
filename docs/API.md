@@ -1,6 +1,6 @@
 # API 레퍼런스
 
-> 갱신: 2026-11-04. C++ SDK·선택 C ABI·순수 C# API는 별도 경계다. 선언의 정본은 각 공개 헤더와 `csharp/Helix.Engine/`다.
+> 갱신: 2026-12-28. C++ SDK·선택 C ABI·순수 C# API는 별도 경계다. 선언의 정본은 각 공개 헤더와 `csharp/Helix.Engine/`다.
 
 C++ 코어 SDK는 `#include "helix/helix.h"`로 사용한다. C ABI 소비자는 선택 빌드의 `helix_c.h`를 사용하며 C# 엔진은 이 ABI에 의존하지 않는다. 공개 C++ 헤더에는 `SOCKET`/`OVERLAPPED` 등 플랫폼 타입이 노출되지 않는다.
 
@@ -29,7 +29,8 @@ public:
 ### `helix::Server` — 부트스트랩
 
 ```cpp
-static Server Server::LoadConfig(std::string_view configPath);   // TOML+env 로드/검증
+Server();                                                       // 실행 파일 옆 config/helix_setup.toml 자동 로드
+static Server Server::LoadConfig(std::string_view configPath);   // 지정 경로의 TOML + 환경변수
 int  Run(std::unique_ptr<IServerApp> app);                       // Stop/시그널까지 블로킹, 종료코드 반환
 void Stop();                                                     // 다른 스레드/시그널에서 graceful 종료
 Session* FindSession(SessionId id) noexcept;                     // 활성 세션 조회(없으면 nullptr)
@@ -98,7 +99,7 @@ class Echo : public helix::IServerApp {
 
 static helix::Server* g = nullptr;
 int main() {
-    auto server = helix::Server::LoadConfig("config/helix.toml");
+    helix::Server server;
     g = &server;
     std::signal(SIGINT, [](int){ if (g) g->Stop(); });
     return server.Run(std::make_unique<Echo>());

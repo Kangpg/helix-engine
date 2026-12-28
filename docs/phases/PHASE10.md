@@ -442,3 +442,18 @@ Linux 런타임·원격 CI·TSan, 실제 MMO 콘텐츠·네트워크 부하와 �
 - 문서 목차·계획의 현재 안내와 초기 설계 이력을 구분했다. `docs/CODE_MAP.md`의 버전을 정정하고 CODE_MAP·SERIALIZATION에서 Git에 없는 `build/`·`out/` 생성물을 필수 탐색 링크로 사용하지 않도록 정리했다. `helix-code-map` 스킬에 실제 선언 대조·초기 자료 보존·생성 산출물 링크 처리 지침을 보완했다. 이전 Phase 이력과 병렬 실험의 수치·미완료 범위는 유지한다.
 
 검증은 이번 턴 주 에이전트의 실행 결과를 기준으로, 루트 Release CTest 재실행 6/6 PASS, 관련 스킬 6개 validator·별도 설치 복제본 유무·YAML 검사 PASS, `git diff --check` PASS를 확인했다. `python -X utf8 build/validate-current-docs.py`로 현재 안내 11개(README·계획·문서 목차·API·USAGE·BUILD·CONFIGURATION·MMO·PARALLEL_MMO·CODE_MAP·SERIALIZATION)의 UTF-8·코드 펜스·상대 링크·dotnet project 경로·오래된 API 이름 검사도 PASS했다. 문서 정리를 위해 기존 빌드·통신·벤치마크의 검증 범위를 확대하거나 Linux·원격 CI·운영 수용 인원을 완료로 처리하지 않았다.
+
+## 후속 추가 — 2026-12-28 C++ 개발용 솔루션 분리
+
+- **목표** — 평소에는 작업할 라이브러리만 열고, 샘플과 테스트는 별도 구성에서 빌드한다.
+- **신규** — `Setup.cmd`와 `cmake/dependencies/CMakeLists.txt`로 외부 의존성을 미리 빌드한다. `GameServer/`는 설치한 SDK의 `helix::helix`를 참조하며 `build/GameServer/GameServer.slnf`에는 앱 하나만 포함한다.
+- **변경** — `CMakePresets.json`과 `cpp/CMakeLists.txt`에서 샘플·테스트를 기본 제외했다. `windows-x64`는 개발용, `windows-x64-full`은 기존 `build/windows-x64/` 경로를 쓰는 검증용이다. CI는 테스트를 명시적으로 켜고 CTest에 등록된 테스트가 없으면 실패한다.
+- **검증** — Windows x64에서 `cmake --preset windows-x64`와 `cmake --build --preset windows-release`가 성공했다. 생성된 `build/Helix/Helix.slnf`에 `helix`, `helix_mmo`, `helix_protocol`, `helix_protocol_flatbuffers` 네 프로젝트가 등록된 것을 확인했다.
+- **빌드와 실행** — 로컬에 복원된 소스로 의존성을 빌드하고 `Setup.cmd`를 재실행했다. MSBuild로 두 필터의 Release 빌드를 확인했다. `GameServer`는 Debug와 Release 각각 20개 클라이언트로 echo 1,000회, churn 200회를 통과했다.
+- **회귀 검증** — 병렬 월드를 켠 전체 구성에서 Release CTest 6/6, 사전 설치 의존성을 사용한 구성에서 Debug와 Release 각 5/5, Protocol OFF 독립 C++ 구성에서 Release 3/3을 통과했다. `verify_engines.py`와 `verify_parallel_world.py`는 Windows IOCP/RIO에서 통과했다. 기존 C# Release 빌드를 사용했다.
+- **검증 범위** — 최초 네트워크 다운로드, Linux, Docker, 원격 CI는 이번에 실행하지 않았다. 일부 빌드에서 `pwsh.exe` 탐색 경고가 있었으나 실행 파일 생성과 통신은 성공했다.
+
+## 후속 추가 — 2026-12-28 C++ GameServer 프로젝트 설정 분리
+
+- `GameServer/config/helix_setup.toml`을 추가했다. `Server` 기본 생성자가 실행 파일 옆의 `config/helix_setup.toml`을 자동으로 읽는다. 예제는 서버를 생성하고 `Run()`만 호출한다. 별도 경로가 필요한 앱은 기존 `LoadConfig(path)`를 사용할 수 있다.
+- Windows Debug·Release에서 작업 폴더를 분리한 실행, 한글 경로, 파일 포트와 환경변수 우선 적용, 파일 누락·포트 0 오류를 확인했다. 각 구성에서 echo 1,000회와 churn 200회, 전체 Release CTest 6/6과 C++ 순차·병렬 월드 통신 검증을 통과했다. Linux는 실행하지 않았다.

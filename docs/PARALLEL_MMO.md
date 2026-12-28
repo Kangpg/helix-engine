@@ -9,8 +9,8 @@
 `ParallelWorldInstance`는 한 전장의 이동·공격 판정·서로 다른 대상의 HP 갱신을 여러 worker가 실행하도록 한다. 기존 `WorldInstance`는 명령 순차 적용의 비교/호환 경로다. 두 경로의 게임 규칙이 완전히 같은 것은 아니다. 병렬화 비교는 **동일한 새 단계별 규칙**을 순차 executor와 Taskflow executor에서 실행한다.
 
 ```powershell
-cmake --preset windows-x64 -DHELIX_BUILD_PARALLEL_MMO=ON
-cmake --build --preset windows-release --parallel 8
+cmake --preset windows-x64-full -DHELIX_BUILD_PARALLEL_MMO=ON
+cmake --build --preset windows-full-release --parallel 8
 ctest --test-dir build/windows-x64 -C Release --output-on-failure
 $env:HELIX_MMO__EXECUTION="parallel"
 ./build/windows-x64/Release/helix_world_server.exe config/helix.toml
@@ -83,7 +83,7 @@ executor는 반환/예외 전파 전에 시작된 모든 작업을 회수해야 
 
 ```powershell
 # 독립 C++/오프라인 도메인 구성 (Taskflow 최초 복원에는 네트워크 필요)
-cmake -S cpp -B build/parallel -DHELIX_BUILD_PROTOCOL=OFF -DHELIX_BUILD_PARALLEL_MMO=ON
+cmake -S cpp -B build/parallel -DHELIX_BUILD_TESTS=ON -DHELIX_BUILD_PROTOCOL=OFF -DHELIX_BUILD_PARALLEL_MMO=ON
 cmake --build build/parallel --config Release --parallel 8
 ctest --test-dir build/parallel -C Release --output-on-failure
 # C# 빌드 없이 Python Protobuf 클라이언트로 두 native 실행 모드 확인

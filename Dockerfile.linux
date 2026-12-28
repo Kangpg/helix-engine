@@ -23,7 +23,7 @@ WORKDIR /src
 COPY . .
 
 # 정본 빌드(CMake). Linux 에선 epoll 백엔드 + pthread 로 자동 구성된다.
-RUN cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DHELIX_BUILD_PROTOCOL=OFF \
+RUN cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DHELIX_BUILD_PROTOCOL=OFF -DHELIX_BUILD_SAMPLES=ON \
     && cmake --build build -j"$(nproc)" --target helix_echo_phase1
 
 # ---- 런타임 스테이지 --------------------------------------------------------

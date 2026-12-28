@@ -5,13 +5,38 @@
 #include <charconv>
 #include <cmath>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
+#if defined(_WIN32)
+#include <Windows.h>
+#endif
 
 namespace helix::config
 {
 	namespace
 	{
+		std::filesystem::path ExecutableDirectory()
+		{
+#if defined(_WIN32)
+			std::wstring path(MAX_PATH, L'\0');
+			for (;;)
+			{
+				const auto length = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
+				if (length == 0) { return {}; }
+				if (length < path.size())
+				{
+					path.resize(length);
+					return std::filesystem::path(path).parent_path();
+				}
+				path.resize(path.size() * 2);
+			}
+#else
+			std::error_code error;
+			return std::filesystem::read_symlink("/proc/self/exe", error).parent_path();
+#endif
+		}
+
 		std::string Trim(const std::string& s)
 		{
 			std::size_t b = 0, e = s.size();
@@ -91,13 +116,34 @@ namespace helix::config
 		return def;
 	}
 
+	std::optional<EngineConfig> ConfigLoader::LoadSetup()
+	{
+		const auto directory = ExecutableDirectory();
+		if (directory.empty())
+		{
+			_error = "cannot resolve executable directory";
+			return std::nullopt;
+		}
+		std::ifstream in(directory / "config" / "helix_setup.toml");
+		if (!in)
+		{
+			_error = "cannot open config/helix_setup.toml beside the executable";
+			return std::nullopt;
+		}
+		return Parse(in);
+	}
+
 	std::optional<EngineConfig> ConfigLoader::Load(const std::string& path)
+	{
+		std::ifstream in(path);
+		return Parse(in);
+	}
+
+	std::optional<EngineConfig> ConfigLoader::Parse(std::ifstream& in)
 	{
 		_kv.clear();
 		_error.clear();
 
-		// 파일 파싱(없으면 기본값으로 진행 — 에러 아님).
-		std::ifstream in(path);
 		if (in.is_open())
 		{
 			std::string line;
@@ -116,6 +162,12 @@ namespace helix::config
 				const std::string key = Lower(Trim(t.substr(0, eq)));
 				_kv[section + "." + key] = ParseValueToken(t.substr(eq + 1));
 			}
+		}
+
+		if (in.bad())
+		{
+			_error = "failed to read configuration file";
+			return std::nullopt;
 		}
 
 		EngineConfig c;

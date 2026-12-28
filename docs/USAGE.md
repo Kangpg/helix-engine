@@ -1,6 +1,6 @@
 # 사용 가이드
 
-> 갱신: 2026-11-04. 모든 명령은 저장소 루트 기준이다. C++과 순수 C#은 독립 엔진이다.
+> 갱신: 2026-12-28. 모든 명령은 저장소 루트 기준이다. C++과 순수 C#은 독립 엔진이다.
 
 [빌드·검증](BUILD.md) → [설정](CONFIGURATION.md) → [API](API.md) 순서로 기본 서버를 작성한다. 앱이 받은 메시지의 형식과 처리 로직을 정의하며, 별도 콘텐츠 모듈을 사용할 수도 있다.
 
@@ -9,8 +9,8 @@
 C++20 컴파일러와 CMake 3.21 이상이 필요하다. Windows 정본 구성은 Visual Studio 2022 프리셋이다.
 
 ```powershell
-cmake --preset windows-x64
-cmake --build --preset windows-release --parallel 8
+cmake --preset windows-x64-full
+cmake --build --preset windows-full-release --parallel 8
 ctest --test-dir build/windows-x64 -C Release --output-on-failure
 ./build/windows-x64/Release/helix_echo_phase1.exe
 ```
@@ -23,15 +23,15 @@ ctest --test-dir build/windows-x64 -C Release --output-on-failure
 #include "helix/helix.h"
 #include <memory>
 
-class MyApp final : public helix::IServerApp {
+class GameServer final : public helix::IServerApp {
     void OnMessage(helix::Session& session, helix::ByteSpan message) override {
-        session.Send(message);
+        if (session.Send(message) != helix::Status::Ok) session.Close();
     }
 };
 
 int main() {
-    return helix::Server::LoadConfig("config/helix.toml")
-        .Run(std::make_unique<MyApp>());
+    helix::Server server;
+    return server.Run(std::make_unique<GameServer>());
 }
 ```
 
@@ -91,14 +91,18 @@ Redis 백플레인은 C++의 선택 기능이다. Redis를 준비하고 각 노�
 cmake --install build/windows-x64 --config Release --prefix D:/sdk/helix
 ```
 
-```cmake
-find_package(helix CONFIG REQUIRED)
-target_link_libraries(myapp PRIVATE helix::helix)
-# 오프라인 MMO: helix::mmo
-# 선택 모듈을 설치한 경우: helix::mmo_parallel
+[GameServer](../GameServer/CMakeLists.txt)는 설치된 SDK를 `find_package(helix CONFIG REQUIRED)`로 찾고 `helix::helix`에 링크한다. Visual Studio에서는 `./Setup.cmd`로 생성한 `build/GameServer/GameServer.slnf`를 열어 F5로 실행한다.
+
+프로젝트의 [config/helix_setup.toml](../GameServer/config/helix_setup.toml)을 수정하고 빌드하면 실행 파일 옆의 `config/`에 반영된다. `helix::Server` 기본 생성자가 이 파일을 자동으로 읽으므로 앱에서 설정 경로를 지정하거나 로더를 호출할 필요가 없다. 배포할 때는 실행 파일과 `config/helix_setup.toml`을 함께 복사한다. 실행 중 설정을 바꾸면 서버를 다시 시작해야 한다.
+
+외부 SDK를 사용할 때는 별도 디렉터리에 구성한다. Protocol ON SDK에는 동일 버전 Protobuf 패키지가 필요하다. 아래 예는 전체 빌드의 의존성까지 같은 경로에 설치한 경우다.
+
+```powershell
+cmake -S GameServer -B build/external-game -G "Visual Studio 17 2022" -A x64 -DCMAKE_PREFIX_PATH=D:/sdk/helix
+cmake --build build/external-game --config Release
 ```
 
-소비자 구성에 `-DCMAKE_PREFIX_PATH=D:/sdk/helix`를 전달한다. Protocol ON SDK는 일치하는 Protobuf CMake 패키지가 필요하다. C ABI는 `HELIX_BUILD_CAPI=ON`으로 설치한 `helix::helix_capi`를 링크한다. 병렬 MMO 소비자는 Taskflow 헤더가 필요하지 않다.
+C ABI는 `HELIX_BUILD_CAPI=ON`으로 설치한 `helix::helix_capi`를 링크한다. 병렬 MMO 소비자는 Taskflow 헤더가 필요하지 않다.
 
 C++ `Snapshot<T>`는 완성된 `shared_ptr<const T>`를 `Store`로 게시하고 `Load`로 읽는다. 진행 중 reader는 이전 게시 객체를 유지하며, 게시 후에는 내용을 변경하지 않는다. `atomic<shared_ptr>`의 lock-free 동작이나 노드 전체의 동시 게시를 보장하지 않는다. Redis 데이터 버전 통지는 각 앱이 로드·검증·게시하는 트리거다.
 

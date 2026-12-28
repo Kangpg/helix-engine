@@ -1,7 +1,7 @@
 // =============================================================================
 // Phase 3 — 공개 helix::Server 구현 (pimpl → ServerCore)
 //
-// LoadConfig: TOML/INI-subset 파일 + 환경변수 오버라이드 로드 → 검증 → 로거 초기화
+// 서버 생성: TOML/INI-subset 파일 + 환경변수 오버라이드 로드 → 검증 → 로거 초기화
 // → ServerCoreConfig 매핑. 검증 실패 시 Run()이 ConfigError로 종료.
 // =============================================================================
 
@@ -37,37 +37,28 @@ namespace helix
 
 	struct Server::Impl
 	{
-		std::string configPath;
 		core::ServerCoreConfig cfg;
 		std::unique_ptr<core::ServerCore> core;
 		std::unique_ptr<IServerApp> app;
 		bool configError = false;
-		std::string configErrMsg;
 	};
 
-	Server::Server() noexcept : _impl(std::make_unique<Impl>()) {}
+	Server::Server() : Server(std::nullopt) {}
 	Server::Server(Server&&) noexcept = default;
 	Server& Server::operator=(Server&&) noexcept = default;
 	Server::~Server() = default;
 
 	Server Server::LoadConfig(std::string_view configPath)
 	{
-		Server s;
-		s._impl->configPath = std::string(configPath);
+		return Server(configPath);
+	}
 
+	Server::Server(std::optional<std::string_view> configPath) : _impl(std::make_unique<Impl>())
+	{
 		config::ConfigLoader loader;
-		auto loaded = loader.Load(s._impl->configPath);
-
-		config::EngineConfig ec;  // 기본값
-		if (loaded.has_value())
-		{
-			ec = *loaded;
-		}
-		else
-		{
-			s._impl->configError = true;
-			s._impl->configErrMsg = loader.GetError();
-		}
+		const auto loaded = configPath ? loader.Load(std::string(*configPath)) : loader.LoadSetup();
+		_impl->configError = !loaded;
+		const auto ec = loaded.value_or(config::EngineConfig{});
 
 		// 로거 초기화(설정 오류여도 기본 레벨로 초기화해 진단 출력 가능).
 		log::LogConfig lc;
@@ -77,17 +68,16 @@ namespace helix
 		lc.file = ec.logFile;
 		log::Init(lc);
 
-		if (s._impl->configError)
+		if (_impl->configError)
 		{
-			HLOG_ERROR("config validation failed: " + s._impl->configErrMsg);
+			HLOG_ERROR("config load failed: " + loader.GetError());
+			return;
 		}
-		else
-		{
-			HLOG_INFO("config loaded: " + (s._impl->configPath.empty() ? std::string("(defaults)") : s._impl->configPath));
-		}
+		const auto source = configPath.value_or("config/helix_setup.toml (executable directory)");
+		HLOG_INFO("config loaded: " + std::string(source.empty() ? "(defaults)" : source));
 
 		// EngineConfig → ServerCoreConfig 매핑.
-		auto& c = s._impl->cfg;
+		auto& c = _impl->cfg;
 		c.bind = helix::Endpoint{ ec.ip, ec.port };
 		c.transport = ParseTransport(ec.transport);
 		c.backend = ParseBackend(ec.backend);
@@ -109,7 +99,6 @@ namespace helix
 		c.nodeId = ec.nodeId;
 		c.sessionTtlSec = ec.sessionTtlSec;
 		c.heartbeatMs = ec.heartbeatMs;
-		return s;
 	}
 
 	int Server::Run(ServerAppPtr app)

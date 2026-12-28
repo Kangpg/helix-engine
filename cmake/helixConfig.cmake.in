@@ -2,7 +2,7 @@
 
 # Helix 패키지 설정. 소비자는 다음처럼 쓴다:
 #   find_package(helix CONFIG REQUIRED)
-#   target_link_libraries(myapp PRIVATE helix::helix)        # 정적 코어
+#   target_link_libraries(GameServer PRIVATE helix::helix)        # 정적 코어
 #   # 또는 C ABI DLL:  helix::helix_capi  (런타임 helix.dll)
 include(CMakeFindDependencyMacro)
 find_dependency(Threads)

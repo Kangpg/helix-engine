@@ -3,7 +3,7 @@
 
 Windows example (after the normal CMake configure):
   python tools/bootstrap_services.py
-  cmake --preset windows-x64 -DHELIX_BUILD_SERVICES=ON -DCMAKE_PREFIX_PATH=build/services-deps/install
+  cmake --preset windows-x64-full -DHELIX_BUILD_SERVICES=ON -DCMAKE_PREFIX_PATH=build/services-deps/install
 
 Downloads pinned upstream archives into build/, verifies SHA256, and installs
 gRPC/Protobuf/Abseil/librdkafka together (Kafka PLAINTEXT only). No engine source or global tools change.

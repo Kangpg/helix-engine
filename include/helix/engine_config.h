@@ -11,6 +11,7 @@
 // =============================================================================
 
 #include <cstdint>
+#include <iosfwd>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -87,6 +88,9 @@ namespace helix::config
 	class ConfigLoader
 	{
 	public:
+		// 실행 파일 디렉터리의 config/helix_setup.toml을 읽는다. 파일이 없으면 실패한다.
+		[[nodiscard]] std::optional<EngineConfig> LoadSetup();
+
 		// 파일 로드 → 환경변수 오버라이드 → 검증. 파일이 없으면 기본값으로 성공.
 		// 검증 실패 시 nullopt 반환(GetError로 사유 확인).
 		[[nodiscard]] std::optional<EngineConfig> Load(const std::string& path);
@@ -94,6 +98,7 @@ namespace helix::config
 		[[nodiscard]] const std::string& GetError() const noexcept { return _error; }
 
 	private:
+		std::optional<EngineConfig> Parse(std::ifstream& in);
 		// env(HELIX_SECTION__KEY) → 파일값 → 기본값 순으로 조회.
 		[[nodiscard]] std::string Value(const std::string& section,
 		                                const std::string& key,

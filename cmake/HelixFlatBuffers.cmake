@@ -3,11 +3,17 @@ include(FetchContent)
 if(POLICY CMP0135)
 	cmake_policy(SET CMP0135 NEW)
 endif()
-FetchContent_Declare(helix_flatbuffers
-	URL https://github.com/google/flatbuffers/archive/refs/tags/v25.2.10.zip
-	URL_HASH SHA256=75ffbce7d32f8218b5faec86ae2f6397c7ca810605dc710dfa9c146b9df9e3e9
-	SOURCE_SUBDIR helix_headers_only)
-FetchContent_MakeAvailable(helix_flatbuffers)
+if(HELIX_DEPS_PREFIX)
+	set(helix_flatbuffers_SOURCE_DIR "${HELIX_DEPS_PREFIX}")
+	set(HELIX_FLATBUFFERS_LICENSE "${HELIX_DEPS_PREFIX}/share/helix/licenses/flatbuffers-LICENSE")
+else()
+	FetchContent_Declare(helix_flatbuffers
+		URL https://github.com/google/flatbuffers/archive/refs/tags/v25.2.10.zip
+		URL_HASH SHA256=75ffbce7d32f8218b5faec86ae2f6397c7ca810605dc710dfa9c146b9df9e3e9
+		SOURCE_SUBDIR helix_headers_only)
+	FetchContent_MakeAvailable(helix_flatbuffers)
+	set(HELIX_FLATBUFFERS_LICENSE "${helix_flatbuffers_SOURCE_DIR}/LICENSE")
+endif()
 set(HELIX_FLATC_EXECUTABLE "" CACHE FILEPATH "Optional official flatc 25.2.10; empty builds the pinned compiler")
 if(HELIX_FLATC_EXECUTABLE)
 	execute_process(COMMAND "${HELIX_FLATC_EXECUTABLE}" --version OUTPUT_VARIABLE _flatc_version OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
