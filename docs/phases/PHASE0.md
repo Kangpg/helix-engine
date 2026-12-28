@@ -26,7 +26,7 @@
 
 부수 산출물
 
-- `docs/phase-logger.agent.md` — 단계 기록용 서브에이전트 정의(`.claude/agents/phase-logger.md`로 이동해 사용)
+- `docs/phase-logger.agent.md` — 단계 기록용 서브에이전트 정의
 
 ## 설계 결정
 - **다언어는 C ABI 단일 경계로 분기.** 예외 비전파(에러코드), 불투명 핸들, 콜백 스레딩, ABI 버전 규칙을 `helix_c.h` 주석에 명문화. C++/C# SDK가 이 위를 얇게 감싼다(msquic·GNS 방식).

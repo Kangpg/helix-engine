@@ -69,13 +69,11 @@ sourcetreeconfig.json
 
 # ── Local AI assistant configuration ─────────
 .agents/
-.claude/
 .codex/
 .cursor/
 .gemini/
 AGENTS.md
 AGENTS.override.md
-CLAUDE.md
 GEMINI.md
 .cursorrules
 .cursorignore
