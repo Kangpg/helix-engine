@@ -206,6 +206,8 @@ namespace helix::config
 		c.rioBufferSize = sectionLimit("rio", "buffer_size", c.rioBufferSize);
 		c.rioCompletionQueueSize = sectionLimit("rio", "completion_queue_size", c.rioCompletionQueueSize);
 		c.logMaxPending = sectionLimit("logging", "max_pending", c.logMaxPending);
+		c.logBatchSize = sectionLimit("logging", "batch_size", c.logBatchSize);
+		c.logBatchBytes = sectionLimit("logging", "batch_bytes", c.logBatchBytes);
 
 		std::ostringstream err;
 		if (!c.logMaxPending) { err << "logging.max_pending must be positive; "; }
@@ -230,9 +232,30 @@ namespace helix::config
 		{
 			err << "logging.level must be debug|info|warn|error; ";
 		}
-		if (c.logSink != "stdout" && c.logSink != "file" && c.logSink != "both")
+		if (!c.logBatchBytes) { err << "logging.batch_bytes must be positive; "; }
+		if (!c.logBatchSize) { err << "logging.batch_size must be positive; "; }
+		const auto interval = c.Value("logging", "flush_interval_ms", "0");
+		const auto end = interval.data() + interval.size();
+		const auto parsed = std::from_chars(interval.data(), end, c.logFlushIntervalMs);
+		if (parsed.ec != std::errc{} || parsed.ptr != end)
+			err << "logging.flush_interval_ms must be an unsigned integer; ";
+
+		std::string outputs = c.logSink == "both" ? "console,file" : c.logSink;
+		for (std::size_t start = 0;;)
 		{
-			err << "logging.sink must be stdout|file|both; ";
+			const auto comma = outputs.find(',', start);
+			auto name = Trim(outputs.substr(start, comma - start));
+			if (name == "stdout") { name = "console"; }
+			if (name.empty() || (name != "console" && name != "file" &&
+			    std::find(_extraSinks.begin(), _extraSinks.end(), name) == _extraSinks.end()))
+			{
+				err << "logging.sink is not registered: '" << name << "'; ";
+				break;
+			}
+			if (std::find(c.logOutputs.begin(), c.logOutputs.end(), name) == c.logOutputs.end())
+				c.logOutputs.push_back(name);
+			if (comma == std::string::npos) { break; }
+			start = comma + 1;
 		}
 		if (c.clusterEnabled)
 		{

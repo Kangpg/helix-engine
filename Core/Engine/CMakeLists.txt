@@ -58,6 +58,7 @@ set(HELIX_PUBLIC_HEADERS
 	${CMAKE_CURRENT_SOURCE_DIR}/include/helix/helix_c.h
 	${CMAKE_CURRENT_SOURCE_DIR}/include/helix/engine_config.h
 	${CMAKE_CURRENT_SOURCE_DIR}/include/helix/runtime_data.h
+	${CMAKE_CURRENT_SOURCE_DIR}/include/helix/log_sink.h
 	${CMAKE_CURRENT_SOURCE_DIR}/include/helix/worker_queue.h
 )
 

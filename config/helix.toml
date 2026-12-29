@@ -28,9 +28,12 @@ max_message_size = 1048576  # 1 MiB (과대/손상 패킷 가드)
 
 [logging]
 level = "info"            # debug | info | warn | error
-sink = "stdout"           # stdout | file | both  (컨테이너는 stdout 권장)
+sink = "stdout"           # console, file, both
 file = "helix.log"
 max_pending = 4096
+batch_size = 256
+batch_bytes = 65536
+flush_interval_ms = 0
 
 [db]
 worker_threads = 2

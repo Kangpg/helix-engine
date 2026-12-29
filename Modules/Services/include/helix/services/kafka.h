@@ -1,6 +1,7 @@
 #pragma once
 #include <helix/services/event.h>
 #include <memory>
+#include <optional>
 
 namespace helix::services
 {
@@ -15,6 +16,8 @@ namespace helix::services
 		std::uint32_t deliveryTimeoutMs = 0;
 		std::uint32_t shutdownTimeoutMs = 0;
 		std::uint32_t pollIntervalMs = 0;
+		std::optional<std::uint32_t> batchMessages;
+		std::optional<std::uint32_t> lingerMs;
 	};
 	// Kafka security/authentication is deliberately not configured by this local
 	// adapter. Use only a trusted private PLAINTEXT broker. No gameplay state is

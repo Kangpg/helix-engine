@@ -20,6 +20,10 @@ namespace helix::services
 			auto conf = detail::Config(_options);
 			detail::Set(conf.get(), "queue.buffering.max.messages", std::to_string(_options.maxPending));
 			detail::Set(conf.get(), "delivery.timeout.ms", std::to_string(_options.deliveryTimeoutMs));
+			if (_options.batchMessages)
+				detail::Set(conf.get(), "batch.num.messages", std::to_string(*_options.batchMessages));
+			if (_options.lingerMs)
+				detail::Set(conf.get(), "linger.ms", std::to_string(*_options.lingerMs));
 			detail::Set(conf.get(), "enable.idempotence", "true");
 			rd_kafka_conf_set_dr_msg_cb(conf.get(), [](rd_kafka_t*, const rd_kafka_message_t* m, void*)
 			{

@@ -72,14 +72,52 @@ TCP는 **길이 프리픽스 프레이밍**으로 메시지 경계를 만든다.
 
 ## `[logging]`
 
-| 키 | 기본값 | 설명 |
-|---|---|---|
-| `level` | `"info"` | `debug` \| `info` \| `warn` \| `error` |
-| `sink` | `"stdout"` | `stdout` \| `file` \| `both` (컨테이너는 `stdout` 권장) |
-| `file` | `"helix.log"` | `sink`에 file 포함 시 로그 경로 |
-| `max_pending` | `4096` | C++ 로그 큐의 대기 한도. 환경변수는 `HELIX_LOGGING__MAX_PENDING` |
+C++에서 `sink`에 원하는 출력을 쉼표로 나열한다. `console`, `file`, `kafka` 중 한 가지 또는 여러 가지를 선택한다. `stdout`은 `console`의 이전 이름이고 `both`는 `console,file`과 같다. 같은 출력은 한 번만 사용한다. 미등록 출력, 빈 항목, 잘못된 숫자는 설정 오류로 처리한다.
 
-C++ 서버마다 워커 한 개가 로그를 모아 출력한다. 대기 큐가 차면 Debug와 Info는 생략하고 누락 개수를 기록한다. Warn과 Error는 호출 스레드가 표준 오류에 직접 쓴다. 중요한 거래 내역은 별도로 저장한다.
+| 키 | 코어 기본값 | 의미 |
+|---|---|---|
+| `level` | `"info"` | `debug`, `info`, `warn`, `error` 중 기록할 최소 수준 |
+| `sink` | `"stdout"` | 출력 목록. 환경변수는 `HELIX_LOGGING__SINK` |
+| `file` | `"helix.log"` | 파일 출력 경로. 상대 경로는 작업 디렉터리 기준 |
+| `max_pending` | `4096` | 출력 대기 중인 로그 건수 상한 |
+| `batch_size` | `256` | 한 배치의 최대 건수. 대기 상한보다 크면 대기 상한 적용 |
+| `batch_bytes` | `65536` | 메시지 본문 바이트 합계가 이 값 이상이면 출력 |
+| `flush_interval_ms` | `0` | 첫 로그부터 모으는 최대 시간. 0이면 추가 대기 없이 출력 |
+
+건수, 바이트, 시간 중 먼저 도달한 조건으로 출력한다. 메시지를 나누지 않으므로 마지막 한 건으로 바이트 기준을 넘을 수 있다. Error가 들어오거나 로거가 정상 종료하면 추가 대기를 생략한다. 파일은 초기화 때 열고 각 배치 뒤에 flush한다. 대기 큐가 가득 차면 Debug와 Info는 생략하고 누락 건수를 기록한다. Warn과 Error는 호출 스레드가 표준 오류에 직접 쓴다.
+
+[GameServer 설정](../GameServer/config/helix_setup.toml)의 기본 출력은 콘솔이고 대기 시간은 100ms다. 환경변수 `HELIX_LOGGING__BATCH_SIZE`, `HELIX_LOGGING__BATCH_BYTES`, `HELIX_LOGGING__FLUSH_INTERVAL_MS`로 덮어쓸 수 있다. 설정을 바꾼 뒤 설정 파일이 실행 파일 옆에 복사되도록 앱을 빌드하고 재시작한다.
+
+### 선택 Kafka 출력
+
+[Kafka 지원 빌드](BUILD.md#kafka-로그-빌드)에서 `sink`에 `kafka`를 추가한 경우에만 `[kafka_logging]`을 사용한다. 기존 서비스 이벤트용 `[kafka]`와 독립이다. 모듈을 빼고 빌드한 앱에서 `kafka`를 선택하면 시작 시 설정 오류를 반환한다.
+
+```toml
+[logging]
+level = "info"
+sink = "console,file,kafka"
+file = "helix.log"
+max_pending = 4096
+batch_size = 256
+batch_bytes = 65536
+flush_interval_ms = 100
+
+[kafka_logging]
+brokers = "127.0.0.1:9092"
+topic = "game.logs"
+client_id = "game-server"
+max_pending = 4096
+max_message_bytes = 1048576
+batch_messages = 10000
+linger_ms = 5
+delivery_timeout_ms = 5000
+shutdown_timeout_ms = 5000
+poll_interval_ms = 10
+```
+
+`batch_messages`와 `linger_ms`는 Kafka 프로듀서의 전송 배치에 적용한다. 예를 들어 `HELIX_KAFKA_LOGGING__TOPIC`으로 로그 토픽만 바꿀 수 있다. 로그 한 건을 기존 Protobuf `EventEnvelope` 한 건으로 보낸다. 키는 `client_id:node_id`이고 유형은 `log.info`처럼 로그 수준을 담는다. 본문은 원래 메시지다.
+
+현재 어댑터는 로컬 테스트용 PLAINTEXT 연결을 사용한다. 브로커 장애나 전송 큐 포화 시 파일과 콘솔 출력은 계속되고 Kafka 전송 실패 누적 건수는 표준 오류에 표시된다. 실패한 로그를 디스크에 따로 저장하거나 재전송하지 않는다. 유실이 허용되지 않는 거래 기록에는 별도 저장 경로가 필요하다.
 
 ## `[db]` (C++)
 

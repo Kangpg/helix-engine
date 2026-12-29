@@ -286,7 +286,9 @@ C++은 TCP 연결을 `Acceptor`로 받고 `SessionManager`에서 관리한다. `
 
 - `CreateLogger`는 서버마다 `ILogger` 구현을 만들고 `ServerCore`가 네트워크와 백플레인에 전달한다.
 - `AsyncLogger::Write`는 로그 수준을 확인하고 시각과 메시지를 큐에 복사한다.
-- `WriteLoop`는 한 스레드에서 큐를 교체한 뒤 잠금 밖에서 출력한다. 종료할 때 남은 로그도 쓴다.
+- `Enqueue`는 건수와 바이트 기준으로 로그를 묶는다. `TakeBatch`는 시간 만료, 오류 또는 종료 시에도 배치를 넘긴다.
+- `WriteLoop`는 잠금 밖에서 `TextSink`와 [외부 출력](../Core/Engine/include/helix/log_sink.h)을 호출한다. 앱도 `Server::Log`를 통해 같은 큐를 사용한다.
+- [GameServer](../GameServer/main.cpp)는 선택 빌드에서 [KafkaLogSink](../Modules/Services/src/KafkaLogSink.cpp)를 등록한다. 이 모듈이 `[kafka_logging]`을 읽고 기존 `KafkaProducer`로 비동기 발행한다.
 - [설정과 큐가 찼을 때의 동작](CONFIGURATION.md)과 [로그 테스트](../Tests/Runtime/async_log_test.cpp)를 참고한다.
 
 ---

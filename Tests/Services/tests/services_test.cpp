@@ -1,4 +1,6 @@
 #include "../samples/Options.h"
+#include <helix/server.h>
+#include <helix/services/kafka_log_sink.h>
 #include <atomic>
 #include <condition_variable>
 #include <cstdlib>
@@ -102,6 +104,34 @@ static void RpcTest()
 	Check(client.Publish(event).status == PublishStatus::Delivered, "RPC capacity released after late delivery");
 	server.Stop();
 }
+static void KafkaLogFailureTest()
+{
+	const auto stamp = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+	const auto base = std::filesystem::temp_directory_path() / ("helix-log-" + stamp);
+	const auto path = base.string() + ".toml";
+	const auto file = base.string() + ".log";
+	const helix::log::SinkFactories factories{{"kafka", CreateKafkaLogSink}};
+	std::ofstream(path) << "[logging]\nsink=console\n[kafka_logging]\nmax_pending=bad\n";
+	Check(helix::Server::LoadConfig(path, factories).GetConfig() != nullptr, "disabled sink config ignored");
+	std::ofstream(path) << "[logging]\nsink=kafka\n[kafka_logging]\nmax_pending=bad\n";
+	Check(!helix::Server::LoadConfig(path, factories).GetConfig(), "invalid sink config");
+	std::ofstream(path) << "[logging]\nsink=file,kafka\nbatch_size=1\nfile=\"" << file
+		<< "\"\n[kafka_logging]\nbrokers=127.0.0.1:1\nmax_pending=1\nshutdown_timeout_ms=50\n";
+	{
+		auto server = helix::Server::LoadConfig(path, factories);
+		Check(server.GetConfig() != nullptr, "unavailable broker");
+		for (int i = 0; i < 10; ++i) { server.Log(helix::log::Level::Warn, "still local"); }
+	}
+	std::ifstream input(file);
+	int lines = 0;
+	for (std::string line; std::getline(input, line);)
+		if (line.ends_with("still local")) { ++lines; }
+	input.close();
+	std::filesystem::remove(path);
+	std::filesystem::remove(file);
+	Check(lines == 10, "local output survives broker failure");
+}
+
 static void KafkaFailureTest()
 {
 	helix::testing::TestConfig config;
@@ -124,6 +154,6 @@ static void KafkaFailureTest()
 }
 int main()
 {
-	try { ConfigTest(); RpcTest(); KafkaFailureTest(); std::cout << "service-contracts passed\n"; return 0; }
+	try { ConfigTest(); RpcTest(); KafkaFailureTest(); KafkaLogFailureTest(); std::cout << "service-contracts passed\n"; return 0; }
 	catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
 }

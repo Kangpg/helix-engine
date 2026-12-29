@@ -40,3 +40,9 @@
 ## 관련 문서
 - [문서 안내](../README.md)
 - 이전 단계: ./PHASE2.md
+
+## 후속 추가 — 2026-12-29 C++ 로그 출력 선택과 배치 설정
+
+- **출력 선택** — `Core/Engine/include/helix/log_sink.h`에 `ILogSink`를 추가했다. `[logging]`의 `sink`에서 콘솔, 파일, 앱이 등록한 외부 출력을 조합한다. GameServer는 `HELIX_GAME_KAFKA_LOGGING=ON`으로 빌드하면 Services의 `CreateKafkaLogSink`를 등록한다. 별도 로그 서버는 구현하지 않았다.
+- **배치 설정** — `GameServer/config/helix_setup.toml`의 `[logging]`에서 `batch_size`, `batch_bytes`, `flush_interval_ms`로 로그 건수, 메시지 바이트 수, 대기 시간을 조절한다. Kafka 연결과 전송 배치는 `[kafka_logging]`에서 독립적으로 설정한다.
+- **Windows 검증** — HelixTests는 Debug와 Release에서 각각 17/17, Services 구성은 11/11을 통과했다. 콘솔, 파일, Kafka의 출력 조합 7가지를 확인했다. 로컬 임시 브로커에서 Kafka 단독 출력과 세 곳 동시 출력의 메시지를 수신했고, Kafka 장애 시에도 파일에 로그 10건이 모두 남았다. Linux는 검증하지 않았다.

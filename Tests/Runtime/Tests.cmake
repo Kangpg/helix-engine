@@ -2,7 +2,7 @@ helix_check(worker-queue helix_worker_queue_test Tasks/worker_queue_test.cpp "02
 helix_check(async-log helix_async_log_test Runtime/async_log_test.cpp "03 Runtime" helix_test_config)
 target_include_directories(helix_async_log_test PRIVATE "${engine_headers}")
 add_test(NAME worker-config-env COMMAND helix_async_log_test --env)
-set_tests_properties(worker-config-env PROPERTIES ENVIRONMENT "HELIX_LOGGING__MAX_PENDING=33;HELIX_DB__WORKER_THREADS=5;HELIX_DB__MAX_PENDING=19")
+set_tests_properties(worker-config-env PROPERTIES ENVIRONMENT "HELIX_LOGGING__MAX_PENDING=33;HELIX_LOGGING__BATCH_SIZE=7;HELIX_LOGGING__BATCH_BYTES=123;HELIX_LOGGING__FLUSH_INTERVAL_MS=14;HELIX_DB__WORKER_THREADS=5;HELIX_DB__MAX_PENDING=19")
 include("${CMAKE_CURRENT_LIST_DIR}/ServerConfig.cmake")
 helix_add_server_config_test(helix_test_config)
 set_property(TARGET helix_server_config_test PROPERTY FOLDER "03 Runtime")

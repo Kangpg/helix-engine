@@ -7,6 +7,7 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 namespace helix::config
 {
@@ -37,6 +38,10 @@ namespace helix::config
 		std::string logSink = "stdout";
 		std::string logFile = "helix.log";
 		std::uint32_t logMaxPending = 4096;
+		std::uint32_t logBatchSize = 256;
+		std::uint32_t logBatchBytes = 65536;
+		std::uint32_t logFlushIntervalMs = 0;
+		std::vector<std::string> logOutputs;
 
 		// 서버 종료
 		std::uint32_t drainTimeoutMs = 5000;  // 종료 지연을 확인하는 기준 시간
@@ -61,6 +66,9 @@ namespace helix::config
 	class ConfigLoader
 	{
 	public:
+		// 앱에서 제공하는 로그 출력을 등록한다.
+		void AllowLogSink(const std::string& name) { _extraSinks.push_back(name); }
+
 		// 실행 파일 옆에서 config/helix_setup.toml을 읽는다.
 		[[nodiscard]] std::optional<EngineConfig> LoadSetup();
 
@@ -71,6 +79,7 @@ namespace helix::config
 
 	private:
 		std::optional<EngineConfig> Parse(std::ifstream& in);
+		std::vector<std::string> _extraSinks;
 		std::string _error;
 	};
 }

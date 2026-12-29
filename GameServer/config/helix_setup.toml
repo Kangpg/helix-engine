@@ -26,8 +26,25 @@ max_message_size = 1048576
 
 [logging]
 level = "info"
-sink = "stdout"
+# console, file, kafka 중 사용할 출력을 고른다.
+sink = "console"
 file = "helix.log"
+max_pending = 4096
+batch_size = 256
+batch_bytes = 65536
+flush_interval_ms = 100
+
+[kafka_logging]
+brokers = "127.0.0.1:9092"
+topic = "game.logs"
+client_id = "game-server"
+max_pending = 4096
+max_message_bytes = 1048576
+batch_messages = 10000
+linger_ms = 5
+delivery_timeout_ms = 5000
+shutdown_timeout_ms = 5000
+poll_interval_ms = 10
 
 [shutdown]
 drain_timeout_ms = 5000

@@ -1,4 +1,8 @@
 #include "../samples/Options.h"
+#include <helix/server.h>
+#include <helix/services/kafka_log_sink.h>
+#include <filesystem>
+#include <fstream>
 #include <chrono>
 #include <iostream>
 #include <stdexcept>
@@ -28,6 +32,50 @@ static ConsumeResult Await(KafkaConsumer& consumer, const std::function<bool(con
 	}
 	throw std::runtime_error("Timed out awaiting Kafka event");
 }
+static void CheckLogSink(helix::testing::TestConfig config, bool fanout)
+{
+	config.kafkaTopic += fanout ? ".all" : ".only";
+	config.kafkaConsumerGroup = config.kafkaTopic + ".reader";
+	const auto base = std::filesystem::temp_directory_path() / config.kafkaTopic;
+	const auto path = base.string() + ".toml";
+	const auto file = base.string() + ".log";
+	std::ofstream(path) << "[logging]\nsink=\"" << (fanout ? "console,file,kafka" : "kafka")
+		<< "\"\nfile=\"" << file << "\"\nbatch_size=2\nflush_interval_ms=30000\n"
+		<< "[kafka_logging]\nbrokers=\"" << config.kafkaBrokers << "\"\ntopic=\"" << config.kafkaTopic
+		<< "\"\nclient_id=log-test\nbatch_messages=3\nlinger_ms=10\ndelivery_timeout_ms=15000\nshutdown_timeout_ms=15000\n";
+	{
+		auto server = helix::Server::LoadConfig(path, {{"kafka", CreateKafkaLogSink}});
+		Check(server.GetConfig() != nullptr, "log config");
+		server.Log(helix::log::Level::Debug, "filtered");
+		server.Log(helix::log::Level::Info, "first");
+		server.Log(helix::log::Level::Warn, "last");
+	}
+	Check(std::filesystem::exists(file) == fanout, "file selection");
+	if (fanout)
+	{
+		std::ifstream input(file);
+		std::string text((std::istreambuf_iterator<char>(input)), {});
+		Check(text.find("INFO  first") != std::string::npos && text.find("WARN  last") != std::string::npos &&
+		      text.find("filtered") == std::string::npos, "file fanout");
+	}
+	KafkaConsumer reader(sample::Kafka(config));
+	std::string previous;
+	for (const auto& expected : {"config loaded: " + path, std::string("first"), std::string("last")})
+	{
+		auto result = Await(reader, [&](const Event& event)
+		{
+			Check(event.key == "log-test:0" && event.type == (expected == "last" ? "log.warn" : "log.info") &&
+			      event.payload == expected && event.occurredUnixMs != 0 && event.eventId != previous, "log envelope");
+			previous = event.eventId;
+			return true;
+		});
+		Check(result == ConsumeResult::Committed, "log delivery and order");
+	}
+	std::filesystem::remove(path);
+	if (fanout) { std::filesystem::remove(file); }
+	std::cout << "log sink passed " << config.kafkaTopic << '\n' << std::flush;
+}
+
 int main(int argc, char** argv)
 {
 	try
@@ -40,6 +88,8 @@ int main(int argc, char** argv)
 		config.kafkaDeliveryTimeoutMs = 15000;
 		config.serviceDeadlineMs = 20000;
 		config.serviceRpcListen = "127.0.0.1:0";
+		CheckLogSink(config, false);
+		CheckLogSink(config, true);
 		KafkaProducer producer(sample::Kafka(config));
 		EventRpcServer server(sample::Rpc(config, true), producer);
 		server.Start();

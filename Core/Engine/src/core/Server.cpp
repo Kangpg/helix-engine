@@ -5,6 +5,7 @@
 #include "ServerCore.h"
 #include "../log/Log.h"
 
+#include <exception>
 #include <string>
 
 namespace helix
@@ -28,19 +29,21 @@ namespace helix
 		std::unique_ptr<IServerApp> app;
 	};
 
-	Server::Server() : Server(std::nullopt) {}
+	Server::Server() : Server(std::nullopt, {}) {}
+	Server::Server(const log::SinkFactories& sinks) : Server(std::nullopt, sinks) {}
 	Server::Server(Server&&) noexcept = default;
 	Server& Server::operator=(Server&&) noexcept = default;
 	Server::~Server() = default;
 
-	Server Server::LoadConfig(std::string_view configPath)
+	Server Server::LoadConfig(std::string_view configPath, const log::SinkFactories& sinks)
 	{
-		return Server(configPath);
+		return Server(configPath, sinks);
 	}
 
-	Server::Server(std::optional<std::string_view> configPath) : _impl(std::make_unique<Impl>())
+	Server::Server(std::optional<std::string_view> configPath, const log::SinkFactories& sinks) : _impl(std::make_unique<Impl>())
 	{
 		config::ConfigLoader loader;
+		for (const auto& [name, create] : sinks) { if (create) { loader.AllowLogSink(name); } }
 		_impl->settings = configPath ? loader.Load(std::string(*configPath)) : loader.LoadSetup();
 		if (!_impl->settings)
 		{
@@ -50,13 +53,16 @@ namespace helix
 		}
 		const auto& ec = *_impl->settings;
 
-		log::LogConfig lc;
-		lc.level = log::ParseLevel(ec.logLevel);
-		lc.toStdout = (ec.logSink == "stdout" || ec.logSink == "both");
-		lc.toFile = (ec.logSink == "file" || ec.logSink == "both");
-		lc.file = ec.logFile;
-		lc.maxPending = ec.logMaxPending;
-		_impl->cfg.logger = log::CreateLogger(lc);
+		try
+		{
+			_impl->cfg.logger = log::CreateLogger(ec, sinks);
+		}
+		catch (const std::exception& error)
+		{
+			_impl->settings.reset();
+			log::Write({}, log::Level::Error, error.what());
+			return;
+		}
 
 		const auto source = configPath.value_or("config/helix_setup.toml (executable directory)");
 		log::Write(_impl->cfg.logger, log::Level::Info, "config loaded: " + std::string(source.empty() ? "(defaults)" : source));
@@ -88,6 +94,11 @@ namespace helix
 	const config::EngineConfig* Server::GetConfig() const noexcept
 	{
 		return _impl && _impl->settings ? &*_impl->settings : nullptr;
+	}
+
+	void Server::Log(log::Level level, std::string_view message) const
+	{
+		log::Write(_impl->cfg.logger, level, message);
 	}
 
 	int Server::Run(ServerAppPtr app)

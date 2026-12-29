@@ -35,6 +35,22 @@ target_link_libraries(GameServer PRIVATE helix::helix)
 
 Tasks 빌드는 Taskflow를 사용한다. Protocol은 Protobuf, Services는 Protobuf와 gRPC, RdKafka가 필요하다. 테스트와 샘플 또는 벤치마크를 처음 구성하면 Protocol이 기본으로 켜진다. MMO와 FlatBuffers 어댑터는 테스트용으로만 빌드한다.
 
+### Kafka 로그 빌드
+
+기본 `GameServer`는 코어만 링크한다. Kafka를 사용할 때는 `helixServices`를 설치하고 앱에서 `HELIX_GAME_KAFKA_LOGGING=ON`을 지정한다. 아래 예는 Windows에서 호환되는 Services 의존성과 protoc를 준비한 경우다. 설치 경로는 로컬에 맞춘다.
+
+```powershell
+$deps = "$PWD/build/services-deps/install"
+$sdk = "$PWD/build/log-install"
+cmake -S . -B build/log-services -G "Visual Studio 17 2022" -A x64 -DHELIX_BUILD_SERVICES=ON -DHELIX_BUILD_PROTOCOL=OFF "-DCMAKE_PREFIX_PATH=$deps" "-DHELIX_PROTOC_EXECUTABLE=$PWD/build/helix-deps/bin/protoc.exe"
+cmake --build build/log-services --config Release --parallel 4
+cmake --install build/log-services --config Release --prefix "$sdk"
+cmake -S GameServer -B build/log-game-on -G "Visual Studio 17 2022" -A x64 "-DCMAKE_PREFIX_PATH=$sdk;$deps" -DHELIX_GAME_KAFKA_LOGGING=ON
+cmake --build build/log-game-on --config Release
+```
+
+실행할 때 [출력 설정](CONFIGURATION.md#선택-kafka-출력)의 `sink`에 `kafka`를 포함하거나 `$env:HELIX_LOGGING__SINK = "console,file,kafka"`로 지정한다. `HELIX_BUILD_TESTS=ON`을 켠 Services 빌드에서는 `python Tests/Tools/verify_services.py --executable build/log-services/Release/helix_services_integration_test.exe`로 준비된 로컬 Kafka 브로커에서 송수신을 확인할 수 있다.
+
 ## Windows C++
 
 ### C++ 테스트 솔루션

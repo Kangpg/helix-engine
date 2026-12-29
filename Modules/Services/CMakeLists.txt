@@ -10,7 +10,7 @@ add_custom_command(
 		--cpp_out=${_generated} --grpc_out=${_generated}
 		--plugin=protoc-gen-grpc=$<TARGET_FILE:gRPC::grpc_cpp_plugin> ${_schema}
 	DEPENDS "${_schema}" protobuf::protoc gRPC::grpc_cpp_plugin VERBATIM)
-add_library(helix_services STATIC src/Event.cpp src/KafkaProducer.cpp src/KafkaConsumer.cpp src/EventRpc.cpp
+add_library(helix_services STATIC src/Event.cpp src/KafkaProducer.cpp src/KafkaConsumer.cpp src/KafkaLogSink.cpp src/EventRpc.cpp
 	"${_generated}/helix_services.pb.cc" "${_generated}/helix_services.grpc.pb.cc")
 add_library(helix::services ALIAS helix_services)
 set_target_properties(helix_services PROPERTIES EXPORT_NAME services)
@@ -18,7 +18,7 @@ target_compile_features(helix_services PUBLIC cxx_std_20)
 target_include_directories(helix_services PUBLIC
 	$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include> $<INSTALL_INTERFACE:include>
 	PRIVATE "${_generated}")
-target_link_libraries(helix_services PRIVATE gRPC::grpc++ protobuf::libprotobuf RdKafka::rdkafka)
+target_link_libraries(helix_services PUBLIC helix::helix PRIVATE gRPC::grpc++ protobuf::libprotobuf RdKafka::rdkafka)
 if(MSVC)
 	target_compile_options(helix_services PUBLIC /utf-8 PRIVATE /bigobj)
 endif()

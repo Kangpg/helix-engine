@@ -20,6 +20,7 @@
 
 #include "types.h"
 #include "engine_config.h"
+#include "log_sink.h"
 
 #include <cstdint>
 #include <memory>
@@ -40,9 +41,14 @@ namespace helix
 	public:
 		// 실행 파일 옆의 config/helix_setup.toml을 읽는다.
 		Server();
+		explicit Server(const log::SinkFactories& sinks);
 
 		// 지정한 파일에서 서버 설정을 읽는다.
-		[[nodiscard]] static Server LoadConfig(std::string_view configPath = "./config/helix.toml");
+		[[nodiscard]] static Server LoadConfig(std::string_view configPath = "./config/helix.toml",
+		                                       const log::SinkFactories& sinks = {});
+
+		// 서버 로그 큐에 기록을 보낸다.
+		void Log(log::Level level, std::string_view message) const;
 
 		// 서버가 읽은 설정을 반환한다.
 		[[nodiscard]] const config::EngineConfig* GetConfig() const noexcept;
@@ -78,7 +84,7 @@ namespace helix
 		[[nodiscard]] std::optional<std::string> ClusterKvGet(std::string_view key);
 
 	private:
-		explicit Server(std::optional<std::string_view> configPath);
+		Server(std::optional<std::string_view> configPath, const log::SinkFactories& sinks);
 		struct Impl;
 		std::unique_ptr<Impl> _impl;
 	};

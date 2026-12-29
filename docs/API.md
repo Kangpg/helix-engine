@@ -34,7 +34,10 @@ public:
 
 ```cpp
 Server();                                                       // 실행 파일 옆 config/helix_setup.toml 자동 로드
-static Server Server::LoadConfig(std::string_view configPath);   // 지정 경로의 TOML + 환경변수
+explicit Server(const log::SinkFactories& sinks);
+static Server LoadConfig(std::string_view configPath = "./config/helix.toml",
+                         const log::SinkFactories& sinks = {});
+void Log(log::Level level, std::string_view message) const;
 const config::EngineConfig* GetConfig() const noexcept;          // 생성 시 검증된 설정. 실패 시 nullptr
 int  Run(std::unique_ptr<IServerApp> app);                       // Stop/시그널까지 블로킹, 종료코드 반환
 void Stop();                                                     // 다른 스레드/시그널에서 graceful 종료
@@ -47,6 +50,21 @@ void   PublishDataVersion(std::string_view channel, uint64_t version);  // 전 �
 bool   ClusterKvSet(std::string_view key, std::string_view value, uint32_t ttlSec = 0);
 std::optional<std::string> ClusterKvGet(std::string_view key);
 ```
+
+### 로그 출력 등록
+
+`server.Log(helix::log::Level::Info, "Player connected")`는 메시지를 복사해 서버 로그 큐에 넣는다. 외부 출력은 [ILogSink](../Core/Engine/include/helix/log_sink.h)를 구현하고 소문자 이름으로 팩토리를 등록한다. 생성 시 선택된 팩토리만 한 번 호출된다. 로그 워커가 `Write`를 순서대로 호출하므로 외부 전송 완료를 기다리지 않는다. `span`과 메시지 참조는 호출 중에만 유효하다.
+
+```cpp
+#include <helix/helix.h>
+#include <helix/services/kafka_log_sink.h>
+
+helix::Server server(helix::log::SinkFactories{
+    {"kafka", helix::services::CreateKafkaLogSink}
+});
+```
+
+[설정과 배치 처리](CONFIGURATION.md)에서 출력 조합과 큐 상한을 확인할 수 있다.
 
 ### `helix::Session` — 연결 핸들 (엔진 소유)
 
