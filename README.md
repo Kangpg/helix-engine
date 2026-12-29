@@ -21,6 +21,7 @@
 | 진행중 | 기간 |
 |---|---|
 | 스레드의 병렬처리를 위해 구조 최적화 - 섹터간 Task Graph 구현 ( C++ / C# ) | (2026-12-28 Update) |
+| 네 가지 실행 모델을 비교한 벤치마크 - [실험 조건과 결과 분석 보기](./Helix-R%26D.md) | (2026-12-29 Update) |
 
 ## 주요 기능
 
@@ -115,6 +116,7 @@ C++ `Server` 기본 생성자는 실행 파일 옆의 [config/helix_setup.toml](
 | Echo, Chat | 기본 송수신과 채팅 앱 예제, `samples/`, `csharp/samples/` |
 | [Protocol](docs/SERIALIZATION.md) | 예제 메시지와 Protobuf·FlatBuffers·C# MemoryPack adapter |
 | [MMO 콘텐츠](docs/MMO.md) | 이동·전투·가시성 규칙을 주입하는 선택 모듈 |
+| [C++ 핸들러별 실행 모델](docs/TASKS.md) | 즉시 실행, 룸 스레드, 병렬 풀, 키별 직렬화와 다중 자원 의존성 |
 | [C++ 병렬 월드](docs/PARALLEL_MMO.md) | 콘텐츠 계산을 작업 그래프로 나누는 선택 실험 |
 
 MMO 모듈은 엔진의 활용 예제입니다. 병렬 실험의 정확성·측정 결과와 제약은 해당 문서에 기록합니다.
