@@ -1,10 +1,6 @@
 #pragma once
 
-// =============================================================================
-// Helix public SDK — core value types
-//
-// 이 헤더에는 플랫폼 타입들이 노출되지않고, 사용자는 해당 헤더를 보고 서버를 작성한다.
-// =============================================================================
+// 서버와 앱이 함께 쓰는 기본 타입을 정의한다.
 
 #include <cstddef>
 #include <cstdint>
@@ -24,12 +20,12 @@ namespace helix
 	using int16 = std::int16_t;
 	using int8 = std::int8_t;
 
-	// 세션 고유 식별자
+	// 세션 식별자
 	using SessionId = uint64;
 
 	inline constexpr SessionId kInvalidSessionId = 0;
 
-	// 상위 24비트 = NodeId, 하위 40비트 = 노드 로컬 시퀀스(노드당 ~1조 세션)
+	// 노드 번호와 일련번호를 합쳐 세션 ID를 만든다.
 	inline constexpr int kSessionNodeShift = 40;
 	inline constexpr SessionId kSessionSeqMask = (SessionId{ 1 } << kSessionNodeShift) - 1;
 
@@ -38,16 +34,16 @@ namespace helix
 		return (static_cast<SessionId>(nodeId) << kSessionNodeShift) | (seq & kSessionSeqMask);
 	}
 
-	// SessionId에서 소유 NodeId 추출
+	// 세션 ID에서 노드 번호를 꺼낸다.
 	[[nodiscard]] inline constexpr uint32 NodeOf(SessionId id) noexcept
 	{
 		return static_cast<uint32>(id >> kSessionNodeShift);
 	}
 
-	// 애플리케이션에 송신할 바이트 묶음.
+	// 메시지의 바이트 범위
 	using ByteSpan = std::span<const std::byte>;
 
-	// 지원 프로토콜
+	// 전송 방식
 	enum class TransportType : uint8
 	{
 		Tcp = 0,
@@ -65,27 +61,27 @@ namespace helix
 	enum class SessionCloseReason : uint8
 	{
 		Normal = 0,		// 정상 종료
-		PeerClosed,		// 상대가 연결을 닫음
-		IdleTimeout,		// idle 타임아웃
-		IoError,			// 소켓/전송 오류
-		ProtocolError,	// 프레이밍/프로토콜 위반 (예: 최대 패킷 초과)
-		ServerShutdown,	// 서버 graceful shutdown / 드레이닝
-		Kicked,			// 애플리케이션이 Session::Close 호출
+		PeerClosed,		// 상대방의 연결 종료
+		IdleTimeout,		// 유휴 시간 초과
+		IoError,			// 통신 오류
+		ProtocolError,	// 메시지 형식 오류
+		ServerShutdown,	// 서버 종료
+		Kicked,			// 앱의 종료 요청
 	};
 
-	// 공개 API 결과 코드
+	// 서버 작업 결과
 	enum class Status : int32
 	{
 		Ok = 0,
-		ConfigError,        // 설정 파일/검증 실패
+		ConfigError,        // 설정 오류
 		AlreadyRunning,
 		NotRunning,
 		InvalidSession,
-		BackpressureFull,   // 송신 큐 한계 (백프레셔)
+		BackpressureFull,   // 송신 큐 포화
 		TransportError,
 		InternalError,
 	};
-	// 원격 피어 주소(읽기용). 저수준 sockaddr를 노출하지 않는 추상 표현.
+	// 통신 상대의 주소와 포트
 	struct Endpoint
 	{
 		std::string ip;

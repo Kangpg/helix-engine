@@ -59,8 +59,7 @@ namespace helix::config
 			return s;
 		}
 
-		// '=' 뒤의 원시 값에서 따옴표를 풀고 인라인 주석(#, ;)을 제거한다.
-		// 따옴표 안의 #/; 는 보존한다. 예: `"auto"   # comment` → `auto`
+		// 따옴표 안의 내용은 보존하고 뒤쪽 주석을 제거한다.
 		std::string ParseValueToken(std::string v)
 		{
 			v = Trim(v);
@@ -70,9 +69,9 @@ namespace helix::config
 				const std::size_t end = v.find(q, 1);
 				if (end != std::string::npos)
 				{
-					return v.substr(1, end - 1);  // 따옴표 안만; 뒤(주석 포함) 버림
+					return v.substr(1, end - 1);
 				}
-				return v.substr(1);               // 닫는 따옴표 없음 — 최선으로
+				return v.substr(1);
 			}
 			const std::size_t h = v.find_first_of("#;");
 			if (h != std::string::npos)
@@ -100,19 +99,19 @@ namespace helix::config
 	std::string ConfigLoader::Value(const std::string& section, const std::string& key,
 	                                const std::string& def) const
 	{
-		// 1) 환경변수 오버라이드
+		// 환경변수를 먼저 확인한다.
 		const std::string envName = "HELIX_" + Upper(section) + "__" + Upper(key);
 		if (const char* e = std::getenv(envName.c_str()))
 		{
 			return std::string(e);
 		}
-		// 2) 파일값
+		// 설정 파일에서 값을 찾는다.
 		const auto it = _kv.find(Lower(section) + "." + Lower(key));
 		if (it != _kv.end())
 		{
 			return it->second;
 		}
-		// 3) 기본값
+		// 기본값을 반환한다.
 		return def;
 	}
 
@@ -243,7 +242,7 @@ namespace helix::config
 		};
 		c.taskWorkers = sectionLimit("tasks", "worker_threads", c.taskWorkers);
 		c.taskMaxPending = sectionLimit("tasks", "max_pending", c.taskMaxPending);
-		// Zero disables the room lanes. Do not silently accept malformed input as zero.
+		// 룸 스레드 수와 봇 수를 읽는다.
 		const auto roomThreads = Value("tasks", "room_threads", std::to_string(c.taskRoomThreads));
 		const auto bots = Value("meadow", "bots", "0");
 		const auto parsedBots = std::from_chars(bots.data(), bots.data()+bots.size(), c.meadowBots);
@@ -261,7 +260,7 @@ namespace helix::config
 		c.kafkaShutdownTimeoutMs = sectionLimit("kafka", "shutdown_timeout_ms", c.kafkaShutdownTimeoutMs);
 		c.kafkaPollIntervalMs = sectionLimit("kafka", "poll_interval_ms", c.kafkaPollIntervalMs);
 
-		// --- 검증 ---
+		// 설정값을 검증한다.
 		std::ostringstream err;
 		if (parsedBots.ec != std::errc{} || parsedBots.ptr != bots.data()+bots.size() ||
 			c.meadowBots >= c.worldMaxEntities || c.meadowBots > 10000)

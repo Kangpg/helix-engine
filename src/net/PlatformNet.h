@@ -1,14 +1,6 @@
 #pragma once
 
-// =============================================================================
-// Phase 4 — 플랫폼 소켓 호환 셰임 (내부 전용)
-//
-// SRP: "Winsock 스타일 호출부가 POSIX에서도 그대로 컴파일되도록" 하는 단일 지점.
-// 코어/세션/Acceptor 는 SOCKET/closesocket/WSA* 표기를 유지하고, 플랫폼 차이는
-// 오직 이 헤더에서만 흡수한다(다른 곳에 #ifdef _WIN32 를 흩뿌리지 않는다).
-//
-// 공개 헤더(include/helix/)에는 절대 포함하지 않는다 — 저수준 타입 비노출 규칙.
-// =============================================================================
+// 운영체제별 소켓 함수와 타입의 차이를 처리한다.
 
 #if defined(_WIN32)
 
@@ -19,7 +11,7 @@
 #  include <WS2tcpip.h>
 #  include <MSWSock.h>
 
-#else  // ----------------------------------------------------------------- POSIX
+#else
 
 #  include <sys/socket.h>
 #  include <sys/types.h>
@@ -32,14 +24,13 @@
 #  include <fcntl.h>
 #  include <cerrno>
 
-// Winsock 핸들/상수 대응.
+// 소켓 핸들과 상수를 정의한다.
 using SOCKET = int;
 inline constexpr SOCKET INVALID_SOCKET = -1;
 inline constexpr int    SOCKET_ERROR   = -1;
 inline constexpr int    WSA_FLAG_OVERLAPPED = 0;
 
-// AcceptEx 전용 옵션. POSIX 에선 의미 없음(호출 자체를 _WIN32 가드로 막지만,
-// 혹시 참조돼도 컴파일되도록 상수만 둔다).
+// Windows의 연결 수락 옵션을 정의한다.
 #  ifndef SO_UPDATE_ACCEPT_CONTEXT
 inline constexpr int SO_UPDATE_ACCEPT_CONTEXT = 0;
 #  endif
@@ -47,8 +38,7 @@ inline constexpr int SO_UPDATE_ACCEPT_CONTEXT = 0;
 inline int closesocket(SOCKET s) noexcept { return ::close(s); }
 inline int WSAGetLastError() noexcept { return errno; }
 
-// WSASocketW(af, type, proto, protocolInfo, group, flags) → socket(af,type,proto).
-// 오버랩 플래그/프로토콜 정보/그룹은 POSIX 에 대응물이 없어 무시한다.
+// POSIX 소켓을 만든다.
 inline SOCKET WSASocketW(int af, int type, int proto,
                          void* /*lpProtocolInfo*/, unsigned int /*group*/,
                          unsigned int /*flags*/) noexcept
@@ -56,7 +46,7 @@ inline SOCKET WSASocketW(int af, int type, int proto,
 	return ::socket(af, type, proto);
 }
 
-// Winsock 시작/종료는 POSIX 에선 불필요 → no-op.
+// Windows와 같은 초기화 함수를 제공한다.
 struct WSADATA { int _unused; };
 inline int WSAStartup(unsigned short /*version*/, WSADATA* /*data*/) noexcept { return 0; }
 inline int WSACleanup() noexcept { return 0; }
@@ -66,4 +56,4 @@ inline int WSACleanup() noexcept { return 0; }
 	((unsigned short)(((unsigned char)(a)) | ((unsigned short)((unsigned char)(b))) << 8))
 #  endif
 
-#endif  // _WIN32
+#endif

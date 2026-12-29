@@ -11,7 +11,7 @@ namespace helix::mmo::detail
 	inline bool Finite(Position p) { return std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z); }
 	inline bool Within(Position a, Position b, double radius)
 	{
-		// hypot avoids overflowing squares for finite, large coordinates.
+		// 큰 좌표에서도 두 위치의 거리를 계산한다.
 		return std::hypot(a.x - b.x, a.y - b.y, a.z - b.z) <= radius;
 	}
 
@@ -36,7 +36,7 @@ namespace helix::mmo::detail
 			const double x0 = std::floor((center.x - radius) / _cellSize), x1 = std::floor((center.x + radius) / _cellSize);
 			const double z0 = std::floor((center.z - radius) / _cellSize), z1 = std::floor((center.z + radius) / _cellSize);
 			const auto accept = [&](std::size_t i) { if (Within(states[i].position, center, radius)) { result.push_back(i); } };
-			// Huge queries scan occupied entities instead of iterating billions of cells.
+			// 조회 범위가 넓으면 등록된 엔티티를 직접 확인한다.
 			if (!CanIndex(center) || !std::isfinite(x0 + x1 + z0 + z1) ||
 				x0 < std::numeric_limits<std::int32_t>::min() || x1 > std::numeric_limits<std::int32_t>::max() ||
 				z0 < std::numeric_limits<std::int32_t>::min() || z1 > std::numeric_limits<std::int32_t>::max() ||

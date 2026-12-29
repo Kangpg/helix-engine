@@ -10,7 +10,7 @@
 
 namespace helix::tasks
 {
-	// Application-defined identity. Use scope for instance-local IDs.
+	// 작업이 사용하는 자원을 구분한다.
 	struct Resource
 	{
 		std::uint64_t kind;
@@ -19,12 +19,15 @@ namespace helix::tasks
 		auto operator<=>(const Resource&) const = default;
 	};
 
-	// Inline runs on the caller. Parallel uses the pool without ordering.
-	// Room routes id % roomThreads to a fixed FIFO, independent of Resource keys.
+	// 호출한 스레드에서 바로 실행한다.
 	struct Inline {};
+	// 워커 풀에서 실행한다.
 	struct Parallel {};
+	// 룸 번호로 정해진 스레드에서 순서대로 실행한다.
 	struct Room { std::uint64_t id; };
+	// 같은 자원을 쓰는 작업을 순서대로 실행한다.
 	struct Serial { Resource key; };
+	// 자원이 겹치는 앞선 작업이 끝나면 실행한다.
 	struct Exclusive { std::vector<Resource> keys; };
 	using Execution = std::variant<Inline, Parallel, Room, Serial, Exclusive>;
 
@@ -38,14 +41,11 @@ namespace helix::tasks
 	class IScheduler
 	{
 	public:
-		// Destroy on the owner thread after all submitters stop. Destruction drains
-		// accepted work. Callbacks must not wait on this scheduler or destroy it.
+		// 제출을 마친 뒤 소유 스레드에서 남은 작업을 정리한다.
 		virtual ~IScheduler() = default;
-		// Reject further submissions without waiting for work already accepted.
+		// 새 작업의 접수를 중단한다.
 		virtual void Close() = 0;
-		// Equal keys share submission order across Serial and Exclusive in this
-		// scheduler. Completion includes failure; a successor must recheck state.
-		// Invalid future = full or closed. get() propagates the handler exception.
+		// 선택한 실행 방식으로 작업을 접수한다.
 		[[nodiscard]] virtual std::future<void> TrySubmit(Execution execution, std::function<void()> work) = 0;
 	};
 

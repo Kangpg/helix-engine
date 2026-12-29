@@ -1,14 +1,6 @@
 #pragma once
 
-// =============================================================================
-// Phase 3 — 엔진 설정 (파일 + 환경변수 오버라이드 + 검증)
-//
-// 레이어링(12-factor): 코드 기본값 → 설정 파일 → 환경변수 오버라이드.
-//   환경변수 규칙: HELIX_<SECTION>__<KEY> (대문자). 예: HELIX_NETWORK__PORT=6000
-//
-// 파서는 TOML/INI 공통 부분집합(`[section]` + `key = value`, `#`/`;` 주석)을
-// 지원하는 경량 구현이다. 추후 toml++ 등으로 백엔드만 교체 가능(스키마 동일).
-// =============================================================================
+// 서버 실행에 필요한 설정을 모은다.
 
 #include <cstdint>
 #include <iosfwd>
@@ -20,55 +12,54 @@ namespace helix::config
 {
 	struct EngineConfig
 	{
-		// [network]
+		// 네트워크 연결
 		std::string ip = "0.0.0.0";
 		std::uint16_t port = 5000;
-		std::string transport = "tcp";       // tcp | kcp | quic  (Phase 7)
-		std::string backend = "auto";        // auto | iocp | iocp_rio | epoll  (TCP 전용)
+		std::string transport = "tcp";
+		std::string backend = "auto";
 		std::uint32_t maxConnections = 10000;
 		std::uint32_t backlog = 128;
-		std::uint32_t ioThreads = 0;          // 0 = hardware_concurrency
+		std::uint32_t ioThreads = 0;          // 0이면 논리 프로세서 수에 맞춘다.
 		std::uint32_t concurrentAccepts = 16;
-		// [rio] (native Windows iocp_rio only)
+		// Windows RIO 버퍼
 		std::uint32_t rioBufferSize = 16384;
 		std::uint32_t rioCompletionQueueSize = 32768;
 
-		// [buffers] / [framing]
+		// 송수신 버퍼와 메시지 길이
 		std::uint32_t recvBufSize = 8192;
 		std::uint32_t maxSendQueue = 1024;
-		std::uint32_t frameHeaderSize = 4;    // 2 | 4
+		std::uint32_t frameHeaderSize = 4;
 		bool frameBigEndian = true;
 		std::uint32_t maxMessageSize = 1u << 20;
 
-		// [logging]
-		std::string logLevel = "info";        // debug | info | warn | error
-		std::string logSink = "stdout";       // stdout | file | both
+		// 로그 출력
+		std::string logLevel = "info";
+		std::string logSink = "stdout";
 		std::string logFile = "helix.log";
 
-		// [shutdown]
-		std::uint32_t drainTimeoutMs = 5000;  // graceful drain 대기 한계
+		// 서버 종료
+		std::uint32_t drainTimeoutMs = 5000;  // 종료 지연을 확인하는 기준 시간
 
-		// [cluster] — scale-out (Phase 6). 기본 비활성(단일 노드).
+		// 서버 간 연결
 		bool clusterEnabled = false;
-		std::string clusterBackend = "redis";                  // redis (현재 유일)
+		std::string clusterBackend = "redis";
 		std::string clusterUrl = "redis://127.0.0.1:6379/0";
-		std::uint32_t nodeId = 0;                              // 이 노드 ID(노드별 고유)
-		std::uint32_t sessionTtlSec = 30;                     // 디렉터리 엔트리 TTL
-		std::uint32_t heartbeatMs = 10000;                    // TTL 갱신 주기(< ttl)
+		std::uint32_t nodeId = 0;                              // 서버 식별자
+		std::uint32_t sessionTtlSec = 30;                     // 세션 등록 유지 시간
+		std::uint32_t heartbeatMs = 10000;                    // 세션 등록 갱신 주기
 
-		// [mmo] — 실행 한도. 기능 규칙은 앱에서 인터페이스로 주입한다.
+		// 월드 실행
 		std::uint32_t worldMaxEntities = 10000;
 		std::uint32_t worldMaxPendingCommands = 4096;
 		std::uint32_t worldMaxCommandsPerTick = 1024;
 		std::uint32_t worldTickMs = 50;
-		// C++ experimental staged world; C# has an independent runtime.
-		std::string worldExecution = "sequential"; // sequential | parallel | meadow_room | meadow_parallel | meadow_graph | meadow_locked | meadow_sector | meadow_resource
+		std::string worldExecution = "sequential"; // 월드 실행 방식
 		std::uint32_t worldWorkerThreads = 4;
 		std::uint32_t worldBatchSize = 128;
 		double worldCellSize = 16.0;
 		double worldVisibilityRadius = 50.0;
 		std::uint32_t worldMaxHitsPerTick = 65536;
-		// [services] / [kafka] — optional C++ adapters, trusted private endpoints.
+		// 서버 간 요청과 이벤트 전달
 		std::string serviceRpcListen = "127.0.0.1:7000";
 		std::string serviceRpcTarget = "127.0.0.1:7000";
 		std::uint32_t serviceDeadlineMs = 10000;
@@ -81,36 +72,35 @@ namespace helix::config
 		std::uint32_t kafkaDeliveryTimeoutMs = 5000;
 		std::uint32_t kafkaShutdownTimeoutMs = 5000;
 		std::uint32_t kafkaPollIntervalMs = 10;
-		// [protocol] — selection is consumed by the application composition root.
+		// 패킷 직렬화
 		std::string protocolSerializer = "protobuf";
 
-		// [tasks] — optional C++ handler scheduler. No threads until explicitly created.
+		// 작업 스케줄러
 		std::uint32_t taskWorkers = 4;
 		std::uint32_t taskRoomThreads = 0;
 		std::uint32_t taskMaxPending = 4096;
-		std::uint32_t meadowBots = 0; // server-owned NPCs per Meadow world
+		std::uint32_t meadowBots = 0; // 월드당 봇 수
 	};
 
 	class ConfigLoader
 	{
 	public:
-		// 실행 파일 디렉터리의 config/helix_setup.toml을 읽는다. 파일이 없으면 실패한다.
+		// 실행 파일 옆에서 config/helix_setup.toml을 읽는다.
 		[[nodiscard]] std::optional<EngineConfig> LoadSetup();
 
-		// 파일 로드 → 환경변수 오버라이드 → 검증. 파일이 없으면 기본값으로 성공.
-		// 검증 실패 시 nullopt 반환(GetError로 사유 확인).
+		// 파일에 환경변수 값을 반영한 뒤 설정을 검증한다.
 		[[nodiscard]] std::optional<EngineConfig> Load(const std::string& path);
 
 		[[nodiscard]] const std::string& GetError() const noexcept { return _error; }
 
 	private:
 		std::optional<EngineConfig> Parse(std::ifstream& in);
-		// env(HELIX_SECTION__KEY) → 파일값 → 기본값 순으로 조회.
+		// 환경변수와 파일에서 값을 찾고 없으면 기본값을 쓴다.
 		[[nodiscard]] std::string Value(const std::string& section,
 		                                const std::string& key,
 		                                const std::string& def) const;
 
-		std::unordered_map<std::string, std::string> _kv;  // "section.key" → value
+		std::unordered_map<std::string, std::string> _kv;
 		std::string _error;
 	};
 }

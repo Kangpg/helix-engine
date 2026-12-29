@@ -69,7 +69,7 @@ namespace helix::log
 
 	void Write(Level lvl, std::string_view msg)
 	{
-		// "2026-06-01T12:00:00 INFO  message"
+		// 시각과 로그 수준을 메시지 앞에 붙인다.
 		std::string line = Timestamp();
 		line += ' ';
 		line += LevelName(lvl);

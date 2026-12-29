@@ -4,7 +4,7 @@
 
 namespace helix::net
 {
-	// Composition: IOCP controls AcceptEx/notifications; RIO owns only the data plane.
+	// IOCP로 연결을 받고 RIO로 데이터를 주고받는다.
 	class WindowsRioBackend final : public INetBackend
 	{
 	public:

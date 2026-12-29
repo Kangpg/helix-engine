@@ -4,7 +4,7 @@
 #  include "WindowsIocpBackend.h"
 #  include "WindowsRioBackend.h"
 #else
-#  include "EpollBackend.h"   // Phase 4: Linux 백엔드
+#  include "EpollBackend.h"   // Linux에서 epoll을 사용한다.
 #endif
 
 namespace helix::net

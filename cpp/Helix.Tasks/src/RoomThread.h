@@ -7,7 +7,7 @@
 
 namespace helix::tasks::detail
 {
-	// Multiple rooms can share one owner thread. Drain its FIFO before joining.
+	// 담당하는 룸의 작업을 접수 순서대로 실행한다.
 	class RoomThread final
 	{
 	public:

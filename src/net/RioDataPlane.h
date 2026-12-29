@@ -11,7 +11,7 @@ namespace helix::net
 		static constexpr ULONG_PTR CompletionKey = 0xFFFFFFFEull;
 		~RioDataPlane();
 		bool Init(HANDLE iocp, const BackendConfig& config);
-		void Shutdown(); // only after workers, contexts and pending operations have drained
+		void Shutdown(); // 워커와 입출력이 끝난 뒤 자원을 해제한다.
 		NativeHandle CreateAcceptSocket();
 		bool Register(NativeHandle handle);
 		void CloseSocket(NativeHandle handle);
@@ -24,7 +24,7 @@ namespace helix::net
 		RIO_CQ _cq = RIO_INVALID_CQ;
 		OVERLAPPED _notification{};
 		ULONG _bufferSize = 0;
-		std::mutex _requestLock; // RIO receive/send on one RQ require synchronization
+		std::mutex _requestLock; // 같은 큐에 송수신 요청이 동시에 들어가지 않도록 한다.
 		std::mutex _completionLock;
 		std::unordered_map<NativeHandle, RIO_RQ> _requests;
 	};

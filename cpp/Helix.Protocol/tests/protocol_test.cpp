@@ -15,7 +15,7 @@ int main()
 	request.set_protocol_version(protocol::kProtocolVersion); request.set_request_id(123);
 	request.mutable_move()->mutable_destination()->set_x(3.5);
 	auto bytes = request.SerializeAsString();
-	// Future field 100, varint 1: unknown fields must survive round-trip.
+	// 메시지를 다시 변환해도 알 수 없는 필드가 유지되는지 확인한다.
 	bytes.append("\xA0\x06\x01", 3);
 	wire::ClientPacket decoded;
 	Check(protocol::TryDecodeClient({ reinterpret_cast<const std::byte*>(bytes.data()), bytes.size() }, decoded), "decode");

@@ -65,7 +65,7 @@ namespace helix::cluster
 			return false;
 		}
 
-		// Nagle 비활성(소량 명령 지연 최소화).
+		// 짧은 명령을 바로 보낸다.
 		int one = 1;
 		::setsockopt(s, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&one), sizeof(one));
 
@@ -75,7 +75,7 @@ namespace helix::cluster
 			DWORD tv = static_cast<DWORD>(recvTimeoutMs);
 			::setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&tv), sizeof(tv));
 #else
-			// POSIX: SO_RCVTIMEO 는 struct timeval (Windows 는 DWORD ms).
+			// 수신 대기 시간을 설정한다.
 			struct timeval tv{};
 			tv.tv_sec = recvTimeoutMs / 1000;
 			tv.tv_usec = (recvTimeoutMs % 1000) * 1000;
@@ -110,7 +110,7 @@ namespace helix::cluster
 	{
 		if (_sock == kInvalid) { return false; }
 
-		// 소비한 접두부 정리(버퍼 무한 증가 방지).
+		// 읽은 데이터를 버퍼에서 제거한다.
 		if (_pos > 0)
 		{
 			_rx.erase(0, _pos);
@@ -121,7 +121,7 @@ namespace helix::cluster
 		const int n = static_cast<int>(::recv(static_cast<SOCKET>(_sock), tmp, sizeof(tmp), 0));
 		if (n <= 0)
 		{
-			return false; // 타임아웃/종료/오류 — 호출자가 연결을 닫는다.
+			return false;
 		}
 		_rx.append(tmp, static_cast<std::size_t>(n));
 		return true;
@@ -144,13 +144,13 @@ namespace helix::cluster
 
 	bool RespConn::ReadBytes(std::size_t n, std::string& out)
 	{
-		// n바이트 + 후행 CRLF가 모두 도착할 때까지 채운다.
+		// 데이터와 줄 끝 문자가 모두 도착할 때까지 기다린다.
 		while (_rx.size() - _pos < n + 2)
 		{
 			if (!Fill()) { return false; }
 		}
 		out.assign(_rx, _pos, n);
-		_pos += n + 2; // 페이로드 + CRLF 소비
+		_pos += n + 2; // 줄 끝 문자까지 읽은 위치를 옮긴다.
 		return true;
 	}
 
@@ -204,7 +204,7 @@ namespace helix::cluster
 			return true;
 		}
 		default:
-			return false; // 프로토콜 위반
+			return false;
 		}
 	}
 
@@ -222,7 +222,7 @@ namespace helix::cluster
 			req += '$';
 			req += std::to_string(a.size());
 			req += "\r\n";
-			req += a;            // 바이너리 안전(길이 프리픽스)
+			req += a;
 			req += "\r\n";
 		}
 		return SendAll(req.data(), req.size());

@@ -136,7 +136,7 @@ namespace helix::mmo
 		WorldBehaviors previous;
 		{
 			std::lock_guard lock(_impl->queueLock);
-			previous = _impl->active; // 이전 구현의 파괴는 queue 락 밖에서.
+			previous = _impl->active; // 잠금을 푼 뒤 이전 규칙을 해제한다.
 			if (_impl->pending.movement) { _impl->active.movement = std::move(_impl->pending.movement); }
 			if (_impl->pending.combat) { _impl->active.combat = std::move(_impl->pending.combat); }
 			if (_impl->pending.visibility) { _impl->active.visibility = std::move(_impl->pending.visibility); }
@@ -155,7 +155,7 @@ namespace helix::mmo
 				if (std::visit([this](const auto& value) { return _impl->Apply(value); }, command)) { ++result.applied; }
 				else { ++result.rejected; }
 			}
-			catch (...) { ++result.rejected; } // 사용자 규칙 실패는 해당 명령만 거부한다.
+			catch (...) { ++result.rejected; } // 사용자 규칙에 실패한 명령만 거부한다.
 		}
 		++_impl->tick;
 		_impl->Publish();
@@ -171,7 +171,7 @@ namespace helix::mmo
 	}
 	std::vector<EntityId> WorldInstance::VisibleTo(EntityId observer) const
 	{
-		const auto view = _impl->published.load(); // 데이터와 AOI 구현이 같은 tick에 고정된다.
+		const auto view = _impl->published.load(); // 같은 틱의 데이터와 시야 규칙을 함께 공개한다.
 		if (!Locate(view->snapshot->entities, observer)) { return {}; }
 		auto ids = view->behaviors.visibility->Select(observer, view->snapshot->entities);
 		std::erase_if(ids, [&](EntityId id) { return id == observer || !Locate(view->snapshot->entities, id); });

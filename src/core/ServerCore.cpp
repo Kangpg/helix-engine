@@ -25,7 +25,7 @@ namespace helix::core
 	{
 		Stop();
 
-		Run();    // 드레이닝 + join + 정리 (Run()이 이미 끝났다면 no-op)
+		Run();    // 남은 작업을 정리한다.
 	}
 
 	bool ServerCore::Start(helix::IServerApp* app)
@@ -43,7 +43,7 @@ namespace helix::core
 			_wsaInit = true;
 		}
 
-		// scale-out 백플레인(선택, TCP/KCP 공통). 연결 실패 시 단일 노드로 계속.
+		// 서버 간 통신을 시작한다.
 		if (_cfg.clusterEnabled)
 		{
 			_backplane = cluster::CreateBackplane(cluster::ParseBackplaneKind(_cfg.clusterBackend));
@@ -103,7 +103,7 @@ namespace helix::core
 			return true;
 		}
 
-		// === TCP 경로 (INetBackend / IOCP) ===
+		// TCP 입출력을 준비한다.
 		net::BackendConfig bcfg{};
 		bcfg.kind = _cfg.backend;
 		bcfg.maxConnections = _cfg.maxConnections;
@@ -123,7 +123,7 @@ namespace helix::core
 		factory.maxSendQueue = _cfg.maxSendQueue;
 		factory.frame = _cfg.frame;
 
-		// 디렉터리 등록은 백플레인이 있을 때만 옵저버로 받는다.
+		// 클러스터 사용 시 세션의 연결 상태를 알린다.
 		ISessionObserver* observer = (_backplane != nullptr) ? this : nullptr;
 		_sessions = std::make_unique<SessionManager>(*_backend, _cfg.maxConnections, factory, _app,
 		                                             _cfg.nodeId, observer);
@@ -131,7 +131,7 @@ namespace helix::core
 
 		if (!_acceptor->Listen(_cfg.bind, _cfg.backlog, _cfg.concurrentAccepts))
 		{
-			// 워커가 아직 없어 Run()의 정리 경로를 타지 않으므로 여기서 백플레인을 정리.
+			// 시작에 실패한 서버의 연결을 정리한다.
 			if (_backplane) { _backplane->Disconnect(); _backplane.reset(); }
 			_backend->Shutdown();
 			_running.store(false, std::memory_order_release);
@@ -150,7 +150,7 @@ namespace helix::core
 			_workers.emplace_back([this, i]() { WorkerLoop(i); });
 		}
 
-		// 클러스터면 디렉터리 TTL 갱신 스레드 기동.
+		// 세션 등록을 갱신할 스레드를 시작한다.
 		if (_backplane != nullptr)
 		{
 			_hbRunning.store(true, std::memory_order_release);
@@ -168,7 +168,7 @@ namespace helix::core
 
 	void ServerCore::HeartbeatLoop()
 	{
-		// heartbeatMs 동안 잠들되, 종료 신호에 빠르게 반응하도록 짧게 쪼개 확인.
+		// 다음 갱신까지 종료 요청을 확인한다.
 		const std::uint32_t step = 100;
 		std::uint32_t elapsed = 0;
 		while (_hbRunning.load(std::memory_order_acquire))
@@ -196,7 +196,7 @@ namespace helix::core
 				net::IoCompletion& c = comps[i];
 				if (c.ctx == nullptr)
 				{
-					continue;  // Wake()
+					continue;
 				}
 				switch (c.ctx->op)
 				{
@@ -248,17 +248,16 @@ namespace helix::core
 
 		if (_workers.empty())
 		{
-			return;  // 시작 안 됐거나 이미 정리됨
+			return;
 		}
 
-		// 1) Stop 요청 대기(블로킹).
+		// 종료 요청을 기다린다.
 		{
 			std::unique_lock<std::mutex> lk(_stopMx);
 			_stopCv.wait(lk, [this] { return _stopRequested; });
 		}
 
-		// 2) 드레이닝: 진행 중 완료를 워커가 배수해 세션이 모두 정리될 때까지 대기(타임아웃).
-		//    이 동안 _running은 여전히 true → 워커는 close 완료를 계속 처리한다.
+		// 세션 종료와 입출력 취소가 끝날 때까지 기다린다.
 		const auto deadline = std::chrono::steady_clock::now()
 		                    + std::chrono::milliseconds(_cfg.drainTimeoutMs);
 		bool warned = false;
@@ -280,7 +279,7 @@ namespace helix::core
 			HLOG_WARN("drain timeout — forcing shutdown, remaining=" + std::to_string(SessionCount()));
 		}
 
-		// 3) 워커 종료.
+		// 워커를 깨우고 종료를 기다린다.
 		_running.store(false, std::memory_order_release);
 		if (_backend) { _backend->Wake(static_cast<int>(_workers.size())); }
 		for (auto& t : _workers)
@@ -289,13 +288,12 @@ namespace helix::core
 		}
 		_workers.clear();
 
-		// 4) heartbeat + 백플레인 종료. 구독 스레드를 먼저 join 해야 이후 OnRouted가
-		//    파괴된 SessionManager를 건드리지 않는다(드레이닝으로 이미 세션은 0).
+		// 세션 등록 갱신과 노드 간 통신을 멈춘다.
 		_hbRunning.store(false, std::memory_order_release);
 		if (_hbThread.joinable()) { _hbThread.join(); }
 		if (_backplane) { _backplane->Disconnect(); _backplane.reset(); }
 
-		// 5) 정리.
+		// 네트워크 자원을 해제한다.
 		_acceptor.reset();
 		_sessions.reset();
 		if (_backend) { _backend->Shutdown(); _backend.reset(); }
@@ -305,7 +303,7 @@ namespace helix::core
 
 	void ServerCore::Stop()
 	{
-		// 신호만 — 신규 accept 중단 + 세션 close + 워커 깨우기. 드레이닝/join은 Run()이.
+		// 새 연결을 막고 기존 세션에 종료를 요청한다.
 		{
 			std::lock_guard<std::mutex> lk(_stopMx);
 			if (_stopRequested) { return; }
@@ -344,11 +342,9 @@ namespace helix::core
 		return _backend ? _backend->Name() : "none";
 	}
 
-	// --- scale-out --------------------------------------------------------------
-
 	helix::Status ServerCore::RouteToSession(helix::SessionId target, helix::ByteSpan message)
 	{
-		// 1) 로컬 우선: 대상이 이 노드 소유이거나 실제로 존재하면 직접 송신.
+		// 현재 서버에서 대상 세션을 찾는다.
 		if (helix::NodeOf(target) == _cfg.nodeId)
 		{
 			helix::Session* s = Find(target);
@@ -358,10 +354,10 @@ namespace helix::core
 		{
 			return s->Send(message);
 		}
-		// 2) 다른 노드 → 백플레인으로 전달.
+		// 다른 노드에 메시지를 전달한다.
 		if (_backplane == nullptr)
 		{
-			return helix::Status::InvalidSession; // 단일 노드인데 로컬에 없음
+			return helix::Status::InvalidSession;
 		}
 		return _backplane->RouteToSession(target, message)
 		           ? helix::Status::Ok
@@ -372,12 +368,12 @@ namespace helix::core
 	{
 		if (_backplane != nullptr)
 		{
-			// 전 노드에 브로드캐스트(자기 노드도 구독 중이라 OnDataVersion으로 되돌아온다).
+			// 모든 노드에 데이터 버전을 알린다.
 			_backplane->PublishDataVersion(channel, version);
 		}
 		else if (_app != nullptr)
 		{
-			// 단일 노드: 로컬에 직접 통지(동작 일관성).
+			// 현재 서버에 데이터 버전을 알린다.
 			_app->OnDataVersion(channel, version);
 		}
 	}
@@ -392,15 +388,12 @@ namespace helix::core
 		return _backplane ? _backplane->KvGet(key) : std::nullopt;
 	}
 
-	// --- IBackplaneSink (구독 스레드에서 호출) ---
-
 	void ServerCore::OnRouted(helix::SessionId target, helix::ByteSpan payload)
 	{
 		if (helix::Session* s = Find(target))
 		{
 			s->Send(payload);
 		}
-		// 없으면 드롭(세션이 떠남) — at-most-once.
 	}
 
 	void ServerCore::OnDataVersion(std::string_view channel, std::uint64_t version)
@@ -410,8 +403,6 @@ namespace helix::core
 			_app->OnDataVersion(channel, version);
 		}
 	}
-
-	// --- ISessionObserver (워커 스레드에서 호출) ---
 
 	void ServerCore::OnSessionOpened(helix::SessionId id)
 	{

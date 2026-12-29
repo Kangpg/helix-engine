@@ -4,7 +4,7 @@
 
 namespace helix::mmo
 {
-	// 규칙은 월드 상태를 직접 변경하지 않는다. nullopt = 요청 거부.
+	// 이동 가능 여부와 도착 위치를 결정한다.
 	class IMovementPolicy
 	{
 	public:

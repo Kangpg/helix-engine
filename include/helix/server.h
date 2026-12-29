@@ -1,10 +1,10 @@
 #pragma once
-
 // =============================================================================
-// Helix public SDK — Server (부트스트랩)
+// Helix public SDK — Server
 //
-// 사용 예 (구매 업체가 작성하는 전부):
+// 사용 예시:
 //
+//   // IServerApp 인터페이스를 상속받은 서버 구현체를 unique ptr 로 Server 에 넘기고 코어 내부에서 수명을 관리한다.
 //   class GameServer : public helix::IServerApp {
 //     void OnMessage(helix::Session& s, helix::ByteSpan m) override { s.Send(m); }
 //   };
@@ -14,7 +14,7 @@
 //     return server.Run(std::make_unique<GameServer>());
 //   }
 //
-// 구현은 pimpl 뒤에 숨긴다 — 이 헤더에는 저수준/플랫폼 타입이 없다.
+// 구현은 pimpl 뒤에 숨긴다.
 // =============================================================================
 
 #include "types.h"
@@ -32,13 +32,14 @@ namespace helix
 
 	using ServerAppPtr = std::unique_ptr<IServerApp>;
 
+	// 서버를 시작하고 종료한다.
 	class Server
 	{
 	public:
-		// 실행 파일 옆 config/helix_setup.toml을 자동으로 읽는다. 읽기·검증 실패 시 Run은 ConfigError.
+		// 실행 파일 옆의 config/helix_setup.toml을 읽는다.
 		Server();
 
-		// 지정한 경로를 사용한다. 파일이 없으면 기본값과 환경변수로 구성한다.
+		// 지정한 파일에서 서버 설정을 읽는다.
 		[[nodiscard]] static Server LoadConfig(std::string_view configPath = "./config/helix.toml");
 
 		Server(Server&&) noexcept;
@@ -47,32 +48,28 @@ namespace helix
 		Server& operator=(const Server&) = delete;
 		~Server();
 
-		// 앱을 붙이고 실행한다. Stop() 또는 시그널(SIGINT/SIGTERM)까지 블로킹.
-		// 반환값은 프로세스 종료코드로 그대로 쓸 수 있다(0 = 정상).
+		// 앱을 실행하고 서버가 종료될 때까지 기다린다.
 		int Run(ServerAppPtr app);
 
-		// 다른 스레드/시그널 핸들러에서 graceful shutdown을 트리거.
+		// 서버 종료를 요청한다.
 		void Stop();
 
-		// SessionId로 활성 세션 조회(없으면 nullptr). 크로스스레드 안전.
+		// ID로 연결된 세션을 찾는다.
 		[[nodiscard]] Session* FindSession(SessionId id) noexcept;
 
-		// 활성 세션 수(통계/헬스용).
+		// 연결된 세션 수를 반환한다.
 		[[nodiscard]] std::size_t SessionCount() const noexcept;
 
-		// --- scale-out (Phase 6) — 클러스터 비활성 시에도 로컬에 한해 동작 ---
-
-		// SessionId로 메시지 전송(노드 투명). 대상이 이 노드면 직접 송신하고,
-		// 다른 노드면 백플레인(pub/sub)으로 전달한다. 프레이밍은 엔진이 부착.
-		// 반환: Ok / InvalidSession(미발견) / TransportError(백플레인 오류) 등.
+		// 대상 세션에 메시지를 보낸다.
 		Status RouteToSession(SessionId target, ByteSpan message);
 
-		// 런타임 데이터 버전을 전 노드에 브로드캐스트(핫스왑 트리거).
-		// 각 노드의 IServerApp::OnDataVersion이 호출된다(자기 노드 포함).
+		// 모든 노드에 데이터 버전을 알린다.
 		void PublishDataVersion(std::string_view channel, std::uint64_t version);
 
-		// 클러스터 공유 KV(룸/매치 등). 클러스터 비활성 시 Set=false / Get=nullopt.
+		// 클러스터에 값을 저장한다.
 		bool ClusterKvSet(std::string_view key, std::string_view value, std::uint32_t ttlSec = 0);
+
+		// 클러스터에 저장된 값을 조회한다.
 		[[nodiscard]] std::optional<std::string> ClusterKvGet(std::string_view key);
 
 	private:

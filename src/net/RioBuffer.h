@@ -5,7 +5,7 @@
 
 namespace helix::net
 {
-	// Registered storage outlives every request using it, including cancellation.
+	// 요청이 끝날 때까지 RIO에 등록한 버퍼를 유지한다.
 	class RioBuffer final
 	{
 	public:

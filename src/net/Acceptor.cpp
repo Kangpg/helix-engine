@@ -12,7 +12,7 @@ namespace helix::net
 	Acceptor::~Acceptor()
 	{
 		Stop();
-		// ServerCore drains canceled AcceptEx before destroying this owner.
+		// 연결 수락 취소가 끝난 뒤 요청 정보를 해제한다.
 		for (auto* context : _acceptCtxs) { _backend.DestroyContext(context); }
 	}
 
@@ -25,7 +25,7 @@ namespace helix::net
 	{
 		std::lock_guard lock(_acceptLock);
 #if defined(_WIN32)
-		// AcceptEx inherits the listener's I/O mode; both sockets need registered-I/O flags.
+		// 새 연결과 같은 방식으로 리스닝 소켓을 만든다.
 		const SOCKET listen = static_cast<SOCKET>(_backend.CreateAcceptSocket());
 #else
 		const SOCKET listen = ::WSASocketW(AF_INET, SOCK_STREAM, IPPROTO_TCP, nullptr, 0, WSA_FLAG_OVERLAPPED);
@@ -46,7 +46,7 @@ namespace helix::net
 		if (!_backend.Register(_listen)) { ::closesocket(listen); _listen = kInvalidHandle; return false; }
 
 #if !defined(_WIN32)
-		concurrentAccepts = 1;  // epoll: listen 준비 단위라 동시 accept 무의미
+		concurrentAccepts = 1;
 #endif
 		for (int i = 0; i < concurrentAccepts; ++i)
 		{
@@ -117,7 +117,7 @@ namespace helix::net
 		ctx->acceptSocket = kInvalidHandle;
 		PostOneAccept(ctx);
 		lock.unlock();
-		// App callbacks may stop the server; never invoke them under the accept lock.
+		// 잠금을 푼 뒤 앱에 연결을 알린다.
 		if (session)
 		{
 			if (!session->Start()) { session->Close(helix::SessionCloseReason::IoError); }

@@ -16,9 +16,7 @@ namespace helix::protocol
 			if (!F::VerifyPacketBuffer(verifier)) { return nullptr; }
 			return F::GetPacket(bytes.data());
 		}
-		// 스레드별 빌더 재사용: 호출마다 내부 버퍼를 힙 할당하지 않는다(Clear는 용량을 유지).
-		// Encode는 빌더 사용 중 사용자 코드를 호출하지 않으므로 같은 스레드 재진입이 없다.
-		// 버퍼는 스레드가 인코딩한 가장 큰 패킷 크기로 스레드 종료까지 유지된다.
+		// 스레드별로 메시지 생성 버퍼를 재사용한다.
 		flatbuffers::FlatBufferBuilder& Builder()
 		{
 			thread_local flatbuffers::FlatBufferBuilder builder;

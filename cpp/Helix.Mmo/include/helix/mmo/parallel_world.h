@@ -13,11 +13,7 @@ namespace helix::mmo
 	};
 	struct AreaAttackRequest { EntityId attacker; Position center; double radius; };
 
-	// C++ experiment: lifecycle -> movement -> spatial index -> hit evaluation ->
-	// target-partitioned application -> publication. Each stage may have MANY
-	// simultaneous state writers, exclusively to disjoint entity slots.
-	// Movement/combat policies MUST be pure, deterministic, concurrent-call safe.
-	// Tick coordinates a DAG; overlapping/reentrant Tick on one world is rejected.
+	// 한 틱의 작업을 나눠 서로 다른 엔티티를 동시에 갱신한다.
 	class ParallelWorldInstance final
 	{
 	public:

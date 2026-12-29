@@ -63,7 +63,7 @@ namespace
 		Throws([&] { std::vector<WorldTask> bad{ { {}, {} } }; executor->Execute(bad); });
 		Throws([&] { std::vector<WorldTask> bad{ { [] { throw std::runtime_error("task"); }, {} } }; executor->Execute(bad); });
 		value = 0;
-		executor->Execute(tasks); // Exceptions do not poison the executor.
+		executor->Execute(tasks); // 예외가 발생한 뒤에도 작업을 실행할 수 있는지 확인한다.
 	}
 	void Parity(std::shared_ptr<IWorldExecutor> shared)
 	{
@@ -98,7 +98,7 @@ namespace
 		ParallelWorldInstance world(1, { 8, 32, 32 }, Behaviors(), { 1, 2, 3, 2 }, executor);
 		for (EntityId i = 1; i <= 4; ++i) { world.QueueAdd({ i, { double(i) - 2, 0, 0 }, 7 }); }
 		world.Tick();
-		world.QueueAreaAttack({ 1, {}, 100 }); // Three hits exceed the entire-command budget.
+		world.QueueAreaAttack({ 1, {}, 100 }); // 피격 세 건으로 명령 처리 한도를 넘긴다.
 		world.QueueAttack({ 1, 2 }); world.QueueAttack({ 2, 1 });
 		const auto result = world.Tick();
 		Check(result.applied == 2 && result.rejected == 1, "Bounded whole area command admission");
@@ -137,7 +137,7 @@ namespace
 		world.QueueMove({ 1, { 1, 0, 0 } }); world.QueueMove({ 2, { 2, 0, 0 } });
 		auto ticker = std::async(std::launch::async, [&] { return world.Tick(); });
 		const bool overlapped = twoEntered.get_future().wait_for(5s) == std::future_status::ready;
-		// Always release workers before assertions so failures cannot hang teardown.
+		// 결과를 확인하기 전에 워커의 대기를 해제한다.
 		world.QueueMove({ 1, { 9, 0, 0 } });
 		world.ReplaceMovement(Behaviors().movement);
 		bool refused = false;
@@ -271,7 +271,7 @@ int main()
 	try
 	{
 		GraphContract(CreateSequentialWorldExecutor());
-		// Graph root expects a clean value on every run; reset it within root.
+		// 그래프를 실행할 때마다 시작값을 초기화한다.
 		for (auto workers : { 1u, 2u, 4u, 8u })
 		{
 			auto executor = CreateTaskflowWorldExecutor(workers);

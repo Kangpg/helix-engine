@@ -1,13 +1,6 @@
 #pragma once
 
-// =============================================================================
-// Phase 1 — Windows IOCP 백엔드 (INetBackend 구현)
-//
-// 일반 IOCP 경로를 구현한다(AcceptEx + WSARecv + WSASend).
-// RIO 데이터 경로는 별도 WindowsRioBackend/RioDataPlane에서 조립한다.
-//
-// Windows CTest가 일반 IOCP와 하이브리드의 송수신/취소 계약을 검증한다.
-// =============================================================================
+// Windows에서 IOCP로 연결과 송수신을 처리한다.
 
 #include "INetBackend.h"
 
@@ -52,8 +45,7 @@ namespace helix::net
 
 		[[nodiscard]] const char* Name() const noexcept override { return _name; }
 
-		// Acceptor가 listen 소켓에 AcceptEx를 걸 때, 수락 소켓을 listen 소켓의
-		// 컨텍스트로 갱신할 수 있도록 listen 소켓 핸들을 공개.
+		// 연결을 수락하는 함수 주소를 반환한다.
 		[[nodiscard]] LPFN_ACCEPTEX AcceptExFn() const noexcept { return _acceptEx; }
 
 	private:

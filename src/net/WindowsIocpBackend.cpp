@@ -11,18 +11,18 @@ namespace helix::net
 {
 	namespace
 	{
-		// Wake() 신호용 완료 키. 실제 I/O 완료의 키(0)와 구분된다.
+		// 워커를 깨우는 신호를 구분한다.
 		constexpr ULONG_PTR kWakeKey = 0xFFFFFFFFull;
 
-		// AcceptEx 주소 버퍼: 로컬/원격 각각 (sockaddr + 16). IPv6 여유 포함.
+		// 연결 양쪽의 주소를 저장할 공간을 정한다.
 		constexpr DWORD kAddrLen = sizeof(::sockaddr_in6) + 16;
 
-		// 플랫폼 세부를 품은 IoContext 파생 타입.
+		// Windows 입출력 요청 정보를 보관한다.
 		struct WinIoContext final : IoContext
 		{
 			OVERLAPPED ov{};
 			WSABUF wsabuf{};
-			std::array<char, kAddrLen * 2> acceptAddr{}; // AcceptEx 출력 버퍼
+			std::array<char, kAddrLen * 2> acceptAddr{}; // 연결 주소 버퍼
 		};
 
 		[[nodiscard]] WinIoContext* FromOverlapped(OVERLAPPED* ov) noexcept
@@ -80,7 +80,7 @@ namespace helix::net
 
 	bool WindowsIocpBackend::LoadAcceptEx()
 	{
-		// 임시 소켓으로 AcceptEx 함수 포인터를 WSAIoctl로 로드.
+		// 임시 소켓으로 AcceptEx 함수 주소를 얻는다.
 		SOCKET tmp = ::WSASocketW(AF_INET, SOCK_STREAM, IPPROTO_TCP, nullptr, 0, WSA_FLAG_OVERLAPPED);
 		if (tmp == INVALID_SOCKET)
 		{
@@ -105,7 +105,7 @@ namespace helix::net
 		{
 			return false;
 		}
-		// 완료 키 0 = 일반 I/O. 핸들별 컨텍스트는 OVERLAPPED 쪽에서 복원하므로 키는 0 고정.
+		// 소켓을 완료 포트에 등록한다.
 		const HANDLE h = reinterpret_cast<HANDLE>(handle);
 		return ::CreateIoCompletionPort(h, _iocp, 0, 0) == _iocp;
 	}
@@ -141,10 +141,10 @@ namespace helix::net
 		w->op = IoOp::Accept;
 
 		DWORD received = 0;
-		// dwReceiveDataLength = 0 → 연결 수립 즉시 완료(데이터 대기 안 함).
+		// 데이터 수신을 기다리지 않고 연결을 수락한다.
 		const BOOL ok = _acceptEx(
-			static_cast<SOCKET>(w->handle),         // listen 소켓
-			static_cast<SOCKET>(w->acceptSocket),   // 미리 만든 수락 소켓
+			static_cast<SOCKET>(w->handle),         // 연결 대기 소켓
+			static_cast<SOCKET>(w->acceptSocket),   // 새 연결용 소켓
 			w->acceptAddr.data(),
 			0,
 			kAddrLen, kAddrLen,
@@ -217,7 +217,6 @@ namespace helix::net
 
 		if (ok == FALSE)
 		{
-			// 타임아웃이면 0. 그 외는 오류이나 MVP에서는 0으로 취급(상위가 재시도).
 			return 0;
 		}
 
@@ -227,7 +226,7 @@ namespace helix::net
 			const OVERLAPPED_ENTRY& e = entries[i];
 			if (_source && e.lpCompletionKey == _sourceKey)
 			{
-				// Reserve one output for every later IOCP entry; never discard a removed completion.
+				// 뒤에 오는 완료 결과를 담을 공간을 남긴다.
 				const int capacity = maxOut - filled - static_cast<int>(removed - i - 1);
 				filled += _source->Drain(out + filled, capacity);
 				continue;
@@ -235,7 +234,7 @@ namespace helix::net
 
 			if (e.lpCompletionKey == kWakeKey)
 			{
-				out[filled].ctx = nullptr;   // 깨우기/종료 신호
+				out[filled].ctx = nullptr;   // 워커 깨우기
 				out[filled].bytesTransferred = 0;
 				out[filled].error = std::error_code{};
 				++filled;

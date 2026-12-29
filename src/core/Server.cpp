@@ -1,10 +1,3 @@
-// =============================================================================
-// Phase 3 — 공개 helix::Server 구현 (pimpl → ServerCore)
-//
-// 서버 생성: TOML/INI-subset 파일 + 환경변수 오버라이드 로드 → 검증 → 로거 초기화
-// → ServerCoreConfig 매핑. 검증 실패 시 Run()이 ConfigError로 종료.
-// =============================================================================
-
 #include "helix/server.h"
 #include "helix/server_app.h"
 #include "helix/session.h"
@@ -60,7 +53,7 @@ namespace helix
 		_impl->configError = !loaded;
 		const auto ec = loaded.value_or(config::EngineConfig{});
 
-		// 로거 초기화(설정 오류여도 기본 레벨로 초기화해 진단 출력 가능).
+
 		log::LogConfig lc;
 		lc.level = log::ParseLevel(ec.logLevel);
 		lc.toStdout = (ec.logSink == "stdout" || ec.logSink == "both");
@@ -76,7 +69,7 @@ namespace helix
 		const auto source = configPath.value_or("config/helix_setup.toml (executable directory)");
 		HLOG_INFO("config loaded: " + std::string(source.empty() ? "(defaults)" : source));
 
-		// EngineConfig → ServerCoreConfig 매핑.
+		// 네트워크 코어에 필요한 설정을 옮긴다.
 		auto& c = _impl->cfg;
 		c.bind = helix::Endpoint{ ec.ip, ec.port };
 		c.transport = ParseTransport(ec.transport);
@@ -119,7 +112,7 @@ namespace helix
 		}
 		if (_impl->app) { _impl->app->OnStart(*this); }
 
-		_impl->core->Run();   // Stop()/시그널까지 블로킹
+		_impl->core->Run();
 
 		if (_impl->app) { _impl->app->OnStop(); }
 		return 0;

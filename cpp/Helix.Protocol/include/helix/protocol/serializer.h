@@ -8,9 +8,7 @@
 
 namespace helix::protocol
 {
-	// Independent of framing, sessions, generated Protobuf/FlatBuffers types and MMO state.
-	// Codecs own no mutable per-call state; share them safely between session callbacks.
-	// TryDecode resets output on parse failure; semantic validation is messages::IsValid.
+	// 요청과 응답을 바이트로 변환하고 복원한다.
 	class IClientPacketSerializer
 	{
 	public:
@@ -25,7 +23,7 @@ namespace helix::protocol
 		virtual bool DecodeClient(std::span<const std::byte>, messages::ClientPacket&) const = 0;
 		virtual bool EncodeServer(const messages::ServerPacket&, std::string&) const = 0;
 	};
-	// Full adapters implement both roles; apps can depend on just their endpoint's role.
+	// 서버와 클라이언트의 변환 기능을 함께 제공한다.
 	class IPacketSerializer : public IClientPacketSerializer, public IServerPacketSerializer
 	{
 	public:
@@ -41,7 +39,7 @@ namespace helix::protocol
 		bool EncodeServer(const messages::ServerPacket&, std::string&) const override;
 		bool DecodeServer(std::span<const std::byte>, messages::ServerPacket&) const override;
 	};
-	// Format 1 stays legacy raw Protobuf. Others: HXS1 + format + schema + direction + reserved.
+	// 메시지의 형식과 방향을 구분한다.
 	class WireSerializer final : public IPacketSerializer
 	{
 	public:
@@ -58,10 +56,10 @@ namespace helix::protocol
 	};
 	class SerializerRegistry
 	{
-		// Register during composition, then publish. Concurrent registration/Create is not supported.
+		// 사용할 직렬화 방식을 미리 등록한다.
 	public:
 		using Factory = std::function<std::shared_ptr<const IPacketSerializer>()>;
-		SerializerRegistry(); // default Protobuf; optional implementations register at composition root.
+		SerializerRegistry(); // 기본으로 Protobuf를 등록한다.
 		void Register(std::string name, std::uint8_t formatId, Factory factory);
 		std::shared_ptr<const IPacketSerializer> Create(const std::string& name = "protobuf") const;
 	private:

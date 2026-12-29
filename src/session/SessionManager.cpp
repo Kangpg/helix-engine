@@ -18,7 +18,6 @@ namespace helix::core
 
 	SessionManager::~SessionManager()
 	{
-		// 정상 경로에서는 CloseAll 후 세션이 모두 자기 삭제되어 맵이 비어 있어야 한다.
 	}
 
 	Session* SessionManager::Create(net::NativeHandle sock, const helix::Endpoint& remote)
@@ -38,7 +37,7 @@ namespace helix::core
 			                _factory.maxSendQueue);
 			_sessions.emplace(id, s);
 		}
-		// 디렉터리 등록은 맵 락 밖에서(옵저버가 네트워크 호출일 수 있음).
+		// 잠금을 푼 뒤 세션 등록을 알린다.
 		if (_observer != nullptr) { _observer->OnSessionOpened(id); }
 		return s;
 	}
@@ -56,7 +55,7 @@ namespace helix::core
 			std::lock_guard<std::mutex> guard(_lock);
 			_sessions.erase(id);
 		}
-		// 디렉터리 제거도 맵 락 밖에서.
+		// 잠금을 푼 뒤 세션 해제를 알린다.
 		if (_observer != nullptr) { _observer->OnSessionClosed(id); }
 	}
 

@@ -11,14 +11,13 @@ namespace helix::cluster
 {
 	namespace
 	{
-		// "redis://host:port/db" → host/port/db (모든 부분 선택적).
+		// Redis 주소에서 접속 정보를 읽는다.
 		void ParseUrl(const std::string& url, std::string& host, std::uint16_t& port, int& db)
 		{
 			std::string s = url;
 			const std::string scheme = "redis://";
 			if (s.rfind(scheme, 0) == 0) { s = s.substr(scheme.size()); }
 
-			// db
 			const std::size_t slash = s.find('/');
 			if (slash != std::string::npos)
 			{
@@ -26,7 +25,6 @@ namespace helix::cluster
 				if (!dbStr.empty()) { db = std::atoi(dbStr.c_str()); }
 				s = s.substr(0, slash);
 			}
-			// host:port
 			const std::size_t colon = s.find(':');
 			if (colon != std::string::npos)
 			{
@@ -80,7 +78,7 @@ namespace helix::cluster
 		_routeChannel = "helix:route:" + std::to_string(cfg.nodeId);
 		_dataChannel = "helix:dataver";
 
-		// 명령 연결 수립(수신 타임아웃으로 영구 블로킹 방지).
+		// Redis 명령을 보낼 연결을 연다.
 		{
 			std::lock_guard<std::mutex> lk(_cmdMx);
 			if (!_cmd.Connect(_host, _port, 5000))
@@ -110,7 +108,7 @@ namespace helix::cluster
 		{
 			return;
 		}
-		_sub.Close();   // 구독 스레드의 블로킹 recv 를 깨운다.
+		_sub.Close();   // 수신 대기 중인 구독 스레드를 깨운다.
 		if (_subThread.joinable()) { _subThread.join(); }
 
 		std::lock_guard<std::mutex> lk(_cmdMx);
@@ -119,7 +117,7 @@ namespace helix::cluster
 
 	bool RedisBackplane::EnsureCmd()
 	{
-		// _cmdMx 보유 가정.
+		// 명령 잠금을 잡은 상태에서 연결을 확인한다.
 		if (_cmd.IsOpen()) { return true; }
 		if (!_cmd.Connect(_host, _port, 5000)) { return false; }
 		if (_db != 0)
@@ -163,7 +161,7 @@ namespace helix::cluster
 
 	std::optional<NodeId> RedisBackplane::GetNodeLocked(helix::SessionId sid)
 	{
-		// _cmdMx 보유 가정.
+		// 명령 잠금을 잡은 상태에서 세션의 노드를 조회한다.
 		if (!EnsureCmd()) { return std::nullopt; }
 		RespValue r;
 		if (!_cmd.Command({ "GET", SessKey(sid) }, r))
@@ -196,7 +194,7 @@ namespace helix::cluster
 		std::lock_guard<std::mutex> lk(_cmdMx);
 		if (!EnsureCmd()) { return; }
 
-		// 파이프라인: EXPIRE 일괄 전송 후 응답 일괄 회수(라운드트립 1회).
+		// 여러 세션의 만료 시간을 한 번에 갱신한다.
 		const std::string ttl = std::to_string(_cfg.sessionTtlSec);
 		for (const auto sid : snapshot)
 		{
@@ -216,7 +214,7 @@ namespace helix::cluster
 		const auto node = GetNodeLocked(target);
 		if (!node.has_value())
 		{
-			return false; // 디렉터리에 없음(만료/미등록)
+			return false;
 		}
 
 		std::string msg = Be64(static_cast<std::uint64_t>(target));
@@ -284,13 +282,13 @@ namespace helix::cluster
 
 	bool RedisBackplane::OpenSubscriber()
 	{
-		if (!_sub.Connect(_host, _port, 0)) { return false; }  // 블로킹(타임아웃 없음)
+		if (!_sub.Connect(_host, _port, 0)) { return false; }
 		RespValue r;
 		if (_db != 0)
 		{
 			_sub.Command({ "SELECT", std::to_string(_db) }, r);
 		}
-		// 두 채널 구독(라우팅 + 데이터 버전). 구독 확인 응답은 무시.
+		// 세션 메시지와 데이터 버전 알림을 구독한다.
 		if (!_sub.SendCommand({ "SUBSCRIBE", _routeChannel, _dataChannel })) { _sub.Close(); return false; }
 		for (int i = 0; i < 2; ++i)
 		{
@@ -338,9 +336,9 @@ namespace helix::cluster
 				RespValue r;
 				if (!_sub.ReadReply(r))
 				{
-					break; // 연결 끊김 → 바깥 루프에서 재연결
+					break; // 연결을 다시 시작한다.
 				}
-				// pub/sub 푸시: ["message", channel, payload]
+				// 수신한 알림을 채널별로 전달한다.
 				if (r.type == RespValue::Type::Array && r.elements.size() >= 3
 				    && r.elements[0].str == "message")
 				{

@@ -50,7 +50,7 @@ namespace
 			std::vector<char> echoed(frame.size()); std::size_t received = 0;
 			while (received < echoed.size()) { const int count = ::recv(client, echoed.data() + received, static_cast<int>(echoed.size() - received), 0); if (count <= 0) { std::cerr << "recv progress=" << received << " error=" << ::WSAGetLastError() << '\n'; } Check(count > 0, "recv client"); received += count; }
 			Check(echoed == frame, "large frame intact");
-			// Outstanding recv and AcceptEx must drain before their owners are destroyed.
+			// 수신과 연결 수락이 끝날 때까지 자원을 유지한다.
 			server.Stop(); runner.join(); Check(server.SessionCount() == 0, "graceful cancellation drain");
 			::closesocket(client); client = INVALID_SOCKET;
 			std::cout << "PASS: " << helix::net::ToString(kind) << " actual backend, 200KB echo, partial sends and graceful pending-I/O drain\n";

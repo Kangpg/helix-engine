@@ -1,14 +1,6 @@
 #pragma once
 
-// =============================================================================
-// Phase 1 — Acceptor (listen + AcceptEx 루프)
-//
-// listen 소켓을 만들어 백엔드에 등록하고, AcceptEx를 N개 동시 사전 게시한다.
-// 수락 완료 시 SO_UPDATE_ACCEPT_CONTEXT 적용 → 백엔드 등록 → 세션 생성/시작 →
-// 같은 컨텍스트로 새 수락 소켓을 만들어 재무장.
-//
-// 미검증: Windows/MSVC 전용. VS(x64) 빌드 필요.
-// =============================================================================
+// 클라이언트의 연결 요청을 받아 세션을 만든다.
 
 #include "INetBackend.h"
 #include "helix/types.h"
@@ -32,7 +24,7 @@ namespace helix::net
 		void Stop();
 		std::uint32_t PendingCount() const noexcept { return _pendingAccepts.load(); }
 
-		// IO 루프(ServerCore)에서 op==Accept 완료 시 호출.
+		// 완료된 연결 요청을 처리한다.
 		void OnAcceptComplete(IoContext* ctx, const std::error_code& ec);
 
 	private:

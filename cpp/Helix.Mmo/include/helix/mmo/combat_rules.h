@@ -4,7 +4,7 @@
 
 namespace helix::mmo
 {
-	// 반환값은 비음수 피해량. 실제 HP 변경은 WorldInstance가 소유한다.
+	// 월드가 적용할 피해량을 계산한다.
 	class ICombatRules
 	{
 	public:

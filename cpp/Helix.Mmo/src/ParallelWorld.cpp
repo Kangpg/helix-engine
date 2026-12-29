@@ -98,7 +98,7 @@ namespace helix::mmo
 		WorldBehaviors retired;
 		{
 			std::lock_guard lock(_impl->queueLock);
-			retired = _impl->active; // User destructors run after the queue lock is released.
+			retired = _impl->active; // 잠금을 푼 뒤 이전 규칙을 해제한다.
 			if (_impl->pending.movement) { _impl->active.movement = std::move(_impl->pending.movement); }
 			if (_impl->pending.combat) { _impl->active.combat = std::move(_impl->pending.combat); }
 			if (_impl->pending.visibility) { _impl->active.visibility = std::move(_impl->pending.visibility); }
@@ -109,8 +109,7 @@ namespace helix::mmo
 		const auto behaviors = _impl->active;
 		const auto previous = _impl->published.load();
 		if (previous->snapshot->tick == std::numeric_limits<std::uint64_t>::max()) { throw std::overflow_error("World tick exhausted"); }
-		// All mutable buffers belong to this Tick. Infrastructure failure consumes
-		// its input batch but never publishes a partially changed world.
+		// 이번 틱에서 사용할 임시 데이터를 준비한다.
 		std::vector<unsigned char> applied(batch.size(), 0);
 		detail::SpatialIndex index(_impl->options.cellSize);
 		auto initial = previous->snapshot->entities;
@@ -149,7 +148,7 @@ namespace helix::mmo
 		const auto addStage = [&](std::size_t count, const std::vector<std::size_t>& dependencies, auto work, std::size_t grain)
 		{
 			std::vector<std::size_t> nodes;
-			// At least one node preserves dependencies for empty stages.
+			// 작업이 없는 단계도 실행 순서를 유지한다.
 			for (std::size_t begin = 0;;)
 			{
 				const auto end = begin + std::min(grain, count - begin);
@@ -206,8 +205,7 @@ namespace helix::mmo
 				for (auto target : candidates) { hits.push_back({ c, attacker, target }); }
 			}
 		}, moveNodes });
-		// The planner determines hit count at runtime. Partition hits into
-		// contiguous lanes to avoid interleaved writes to neighboring cache lines.
+		// 피격 목록을 연속된 구간으로 나눈다.
 		const auto workCount = std::max(initial.size(), batch.size());
 		const auto lanes = std::max<std::size_t>(1, workCount / _impl->options.batchSize + (workCount % _impl->options.batchSize != 0));
 		const auto hitNodes = addStage(lanes, { planNode }, [&](std::size_t begin, std::size_t end)
@@ -244,8 +242,7 @@ namespace helix::mmo
 				for (auto h : targets[i]) { next[i].health -= std::min(next[i].health, hits[h].damage); }
 			}
 		}, _impl->options.batchSize);
-		// Publication is deliberately outside the executor: executor failure may
-		// not expose a half-completed graph, even if some tasks already finished.
+		// 모든 작업이 성공한 뒤 월드 상태를 공개한다.
 		_impl->executor->Execute(tasks);
 		auto snapshot = std::make_shared<const WorldSnapshot>(WorldSnapshot{ previous->snapshot->tick + 1, std::move(next) });
 		_impl->published.store(std::make_shared<const Impl::Published>(Impl::Published{ std::move(snapshot), behaviors, std::move(index) }));

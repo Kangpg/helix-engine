@@ -14,7 +14,7 @@ namespace helix::mmo
 		std::shared_ptr<const IVisibilityPolicy> visibility;
 	};
 
-	// 상태의 단일 writer는 Tick이다. 네트워크 콜백/외부 스레드는 큐에 요청만 넣는다.
+	// 대기 중인 명령을 틱마다 월드에 반영한다.
 	class WorldInstance final
 	{
 	public:
@@ -31,7 +31,7 @@ namespace helix::mmo
 		void ReplaceMovement(std::shared_ptr<const IMovementPolicy> policy);
 		void ReplaceCombat(std::shared_ptr<const ICombatRules> rules);
 		void ReplaceVisibility(std::shared_ptr<const IVisibilityPolicy> policy);
-		// 동시/재진입 Tick은 거부. Tick 중 들어온 요청과 교체는 다음 Tick에서 반영.
+		// 이번 틱이 시작된 뒤 들어온 요청은 다음 틱에 처리한다.
 		TickResult Tick();
 		[[nodiscard]] std::shared_ptr<const WorldSnapshot> Snapshot() const;
 		[[nodiscard]] std::optional<EntityState> Find(EntityId id) const;

@@ -1,13 +1,4 @@
-// Phase 4 — Linux TCP 경로 end-to-end 검증.
-// 실제 EpollBackend + Acceptor + SessionManager + Session + FrameCodec 를 엮어
-// 에코 서버를 띄우고(ServerCore::WorkerLoop 와 동일한 디스패치), 클라이언트가
-// 길이 프리픽스 프레임을 주고받아 검증한다. (cluster/transport 미포함)
-//
-// 빌드:
-//   g++ -std=c++20 -O1 -pthread -I include -I src \
-//     src/net/EpollBackend.cpp src/net/Acceptor.cpp \
-//     src/session/Session.cpp src/session/SessionManager.cpp \
-//     tests/echo_e2e_test.cpp -o /tmp/echo_e2e && /tmp/echo_e2e
+// Linux에서 TCP 메시지가 그대로 돌아오는지 확인한다.
 
 #include "net/EpollBackend.h"
 #include "net/Acceptor.h"
@@ -40,7 +31,7 @@ namespace
 		if (!c) { ++g_fail; }
 	}
 
-	// 에코 앱: 받은 메시지를 그대로 되돌린다. 연결 수를 센다.
+	// 받은 메시지를 돌려주고 연결 수를 센다.
 	class EchoApp final : public IServerApp
 	{
 	public:
@@ -57,7 +48,7 @@ namespace
 		void OnDisconnect(Session&, SessionCloseReason) override { disconnects.fetch_add(1); }
 	};
 
-	// 4바이트 빅엔디안 길이 프리픽스 프레임 송신.
+	// 메시지 앞에 길이를 붙여 보낸다.
 	void SendFramed(int fd, const std::string& payload)
 	{
 		const std::uint32_t n = static_cast<std::uint32_t>(payload.size());
@@ -70,7 +61,7 @@ namespace
 		::send(fd, payload.data(), payload.size(), 0);
 	}
 
-	// 정확히 n바이트 수신.
+	// 지정한 크기만큼 받는다.
 	bool RecvAll(int fd, char* buf, std::size_t n)
 	{
 		std::size_t got = 0;
@@ -83,7 +74,7 @@ namespace
 		return true;
 	}
 
-	// 한 프레임 수신 → payload 반환.
+	// 메시지 한 건의 본문을 반환한다.
 	std::string RecvFramed(int fd)
 	{
 		unsigned char hdr[4];
@@ -118,13 +109,12 @@ int main()
 	Check(backend.Init(bcfg), "backend Init");
 
 	EchoApp app;
-	core::SessionFactoryConfig fcfg;             // 기본 프레이밍(4바이트 BE, 1MiB)
+	core::SessionFactoryConfig fcfg;
 	fcfg.recvBufSize = 4096;
 	core::SessionManager mgr(backend, 1024, fcfg, &app, /*nodeId*/ 0, /*observer*/ nullptr);
 	net::Acceptor acceptor(backend, mgr);
 
-	// 임의 포트 바인드를 위해 0번 시도 후 실제 포트 조회는 listen 소켓이 내부라
-	// 여기선 고정 포트 범위를 시도한다.
+	// 사용 가능한 포트를 찾는다.
 	std::uint16_t port = 0;
 	bool listening = false;
 	for (std::uint16_t p = 28000; p < 28050; ++p)
@@ -134,7 +124,7 @@ int main()
 	}
 	Check(listening, "acceptor Listen");
 
-	// 워커 풀(ServerCore::WorkerLoop 와 동일 디스패치).
+	// 입출력 워커를 시작한다.
 	std::atomic<bool> running{ true };
 	auto worker = [&]
 	{
@@ -168,7 +158,7 @@ int main()
 	std::vector<std::thread> workers;
 	for (int i = 0; i < 3; ++i) { workers.emplace_back(worker); }
 
-	// --- 단일 클라이언트, 3개 프레임 echo ---
+	// 메시지 세 건의 응답을 확인한다.
 	int c1 = ClientConnect(port);
 	Check(c1 >= 0, "client connect");
 	const char* msgs[3] = { "hello", "helix-engine", "epoll-proactor-emulation" };
@@ -181,12 +171,12 @@ int main()
 	}
 	Check(echoOk, "3개 프레임 echo 일치");
 
-	// --- 큰 메시지(부분 송신 유발 가능) echo ---
+	// 큰 메시지의 응답을 확인한다.
 	std::string big(200000, 'x');
 	SendFramed(c1, big);
 	Check(RecvFramed(c1) == big, "200KB 메시지 echo(부분 송신 경로)");
 
-	// --- 다중 클라이언트 동시 ---
+	// 여러 클라이언트의 동시 접속을 확인한다.
 	std::atomic<int> okCount{ 0 };
 	std::vector<std::thread> clients;
 	for (int i = 0; i < 20; ++i)
@@ -204,9 +194,8 @@ int main()
 	for (auto& t : clients) { t.join(); }
 	Check(okCount.load() == 20, "20개 동시 클라이언트 echo");
 
-	// --- 정리 ---
 	::close(c1);
-	std::this_thread::sleep_for(std::chrono::milliseconds(100));  // 종료 완료 처리
+	std::this_thread::sleep_for(std::chrono::milliseconds(100));  // 종료 처리를 기다린다.
 	Check(app.connects.load() == 21, "OnConnect 21회");
 	Check(app.messages.load() == 24, "OnMessage 24회(3+1+20)");
 

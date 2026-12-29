@@ -3,7 +3,7 @@
 
 namespace helix::mmo
 {
-	// 불변 스냅샷 위의 조회. 동시 조회가 가능하므로 구현/캡처는 thread-safe해야 한다.
+	// 월드의 스냅샷에서 보이는 대상을 찾는다.
 	class IVisibilityPolicy
 	{
 	public:

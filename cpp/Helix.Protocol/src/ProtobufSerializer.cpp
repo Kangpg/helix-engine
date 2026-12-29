@@ -28,7 +28,7 @@ namespace helix::protocol
 		case wire::ClientPacket::kMove: value.body = messages::Move{ w.move().has_destination() ? std::optional(ReadPosition(w.move().destination())) : std::nullopt }; break;
 		case wire::ClientPacket::kAttack: value.body = messages::Attack{ w.attack().target_entity_id() }; break;
 		case wire::ClientPacket::kLook: value.body = messages::Look{}; break;
-		default: break; // A parsed missing/unknown body retains request ID for semantic INVALID.
+		default: break; // 본문이 올바르지 않아도 요청 ID를 유지한다.
 		}
 		p = std::move(value); return true;
 	}

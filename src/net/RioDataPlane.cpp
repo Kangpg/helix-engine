@@ -99,7 +99,7 @@ namespace helix::net
 				{ std::memcpy(context->buffer, context->storage.Data(), results[i].BytesTransferred); }
 			out[i] = { context, results[i].BytesTransferred, error };
 		}
-		// This notification was removed from IOCP. Arm once, including when CQ remains nonempty.
+		// 다음 완료 알림을 다시 요청한다.
 		if (_functions.RIONotify(_cq) != ERROR_SUCCESS) { throw std::runtime_error("RIO notification rearm failed"); }
 		return static_cast<int>(count);
 	}

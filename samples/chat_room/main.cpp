@@ -1,17 +1,4 @@
-// =============================================================================
-// 채팅 룸 샘플 — 다세션 브로드캐스트 (공개 helix SDK)
-//
-// 도메인 예제: 한 클라가 보낸 메시지를 접속 중인 모든 클라에게 전달한다.
-// 시연 포인트:
-//   - 멤버 집합을 앱이 직접 관리(OnConnect 추가 / OnDisconnect 제거).
-//   - 콜백 밖의 세션은 SessionId로 Server::FindSession 재조회 후 Send.
-//   - TCP와 선택 빌드한 KCP(HELIX_BUILD_KCP=ON)에서 같은 핸들러를 사용.
-//
-// 프로토콜: 길이 프리픽스 프레이밍(서버 FrameCodec 기본 = echo_bot 기본과 동일).
-// 스모크 테스트: 클라 1개면 발신자도 수신하므로 echo_bot 으로 통과 확인 가능
-//   python tools\echo_bot.py --port 5000 --clients 1 --messages 20
-// (멀티 클라 브로드캐스트는 telnet 류로 수동 확인 — echo_bot은 1:1 에코 가정)
-// =============================================================================
+// 접속 중인 모든 사용자에게 채팅 메시지를 보낸다.
 
 #include "helix/helix.h"
 
@@ -50,7 +37,7 @@ public:
 
 	void OnMessage(Session& /*from*/, ByteSpan msg) override
 	{
-		// 멤버 스냅샷을 락 안에서 복사 → 락 밖에서 송신(Send는 스레드 안전).
+		// 사용자 목록을 복사한 뒤 잠금을 풀고 전송한다.
 		std::vector<SessionId> ids;
 		{
 			std::lock_guard<std::mutex> lk(_mx);
@@ -82,7 +69,7 @@ int main()
 	auto server = Server::LoadConfig("./config/helix.toml");
 	g_server = &server;
 	std::signal(SIGINT, OnSignal);
-	std::signal(SIGTERM, OnSignal);   // 컨테이너 graceful 종료(docker stop) → 드레이닝
+	std::signal(SIGTERM, OnSignal);
 
 	std::printf("Helix chat room — broadcast to all members. Ctrl-C/SIGTERM으로 종료\n");
 	return server.Run(std::make_unique<ChatApp>());

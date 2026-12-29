@@ -1,14 +1,4 @@
-// =============================================================================
-// Phase 2 마무리 — 안정적 C ABI 구현 (helix_c.h)
-//
-// 공개 C++ SDK(Server/IServerApp/Session) 위에 C ABI를 구현한다.
-// C# SDK(P/Invoke)와 C++ 외 언어 바인딩이 이 위에 올라간다.
-//
-// 규약: 예외는 경계를 넘지 않는다(전부 helix_status). 콜백은 워커 스레드에서
-// 호출될 수 있다. helix_bytes.data 는 콜백 동안만 유효.
-//
-// 미검증: Windows/MSVC 전용(엔진이 Windows-only인 동안).
-// =============================================================================
+// C 호출을 C++ 서버에 전달한다.
 
 #include "helix/helix_c.h"
 #include "helix/server.h"
@@ -24,7 +14,7 @@
 
 namespace
 {
-	// helix_callbacks → IServerApp 어댑터.
+	// 서버 이벤트를 사용자가 등록한 함수에 전달한다.
 	class CallbackApp final : public helix::IServerApp
 	{
 	public:
@@ -53,7 +43,7 @@ namespace
 		{
 			if (_cb.on_data_version)
 			{
-				// channel 을 NUL 종료 보장(콜백 동안만 유효).
+				// 채널 이름을 C 문자열로 변환한다.
 				const std::string ch(channel);
 				_cb.on_data_version(_cb.ctx, ch.c_str(), version);
 			}
@@ -79,7 +69,7 @@ namespace
 	}
 }
 
-// 불투명 핸들 정의: 공개 Server + 저장된 콜백.
+// 서버와 콜백을 함께 보관한다.
 struct helix_server
 {
 	helix::Server server;
@@ -218,7 +208,7 @@ helix_status helix_cluster_kv_get(helix_server* s, const char* key,
 		const size_t n = (v->size() < buf_len) ? v->size() : buf_len;
 		std::memcpy(buf, v->data(), n);
 	}
-	return HELIX_OK;  // *out_len > buf_len 이면 호출자가 잘림 감지
+	return HELIX_OK;  // 원래 값의 길이
 }
 
-} // extern "C"
+}

@@ -20,7 +20,7 @@ namespace helix::tasks
 
 		struct Tail
 		{
-			Job* owner = nullptr; // identity only, owned by the Taskflow callback
+			Job* owner = nullptr; // 작업 식별자
 			tf::AsyncTask handle;
 		};
 
@@ -31,7 +31,7 @@ namespace helix::tasks
 			~Scheduler() override
 			{
 				Close();
-				_rooms.clear(); // jthread stop + join drains each FIFO
+				_rooms.clear(); // 룸 큐를 비우고 스레드를 종료한다.
 				_pool.wait_for_all();
 			}
 
@@ -80,8 +80,7 @@ namespace helix::tasks
 			}
 
 		private:
-			// Discover predecessors and publish all new tails under one lock.
-			// Every edge goes from an earlier submission to a later one.
+			// 자원별 선행 작업을 찾고 마지막 작업을 갱신한다.
 			void Schedule(const std::shared_ptr<Job>& job)
 			{
 				std::set<Job*> seen;
@@ -100,7 +99,7 @@ namespace helix::tasks
 				std::exception_ptr failure;
 				try { job.work(); }
 				catch (...) { failure = std::current_exception(); }
-				job.work = {}; // release user captures outside the scheduler lock
+				job.work = {}; // 잠금을 푼 뒤 사용자가 넘긴 객체를 해제한다.
 				{
 					std::lock_guard lock(_mutex);
 					for (auto key : job.keys)

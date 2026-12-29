@@ -1,12 +1,6 @@
 #pragma once
 
-// =============================================================================
-// Phase 2 — SessionManager
-//
-// 세션 생성/조회/제거. 단일 refcount 소유(맵은 raw 포인터, Remove는 삭제 안 함).
-// 생성 시 FrameCodec / IServerApp / 원격 Endpoint / 송신 큐 한계를 주입한다.
-// MVP는 unordered_map + mutex. 사전할당 풀은 Phase 4.
-// =============================================================================
+// 세션을 생성하고 연결된 세션을 관리한다.
 
 #include "helix/types.h"
 #include "../net/INetBackend.h"
@@ -34,19 +28,19 @@ namespace helix::core
 	class SessionManager
 	{
 	public:
-		// nodeId: SessionId 상위 비트에 임베드(scale-out 전역 유일성). 단일 노드는 0.
-		// observer: 세션 수명 알림(디렉터리 등록/해제). 단일 노드는 nullptr.
+		// 노드 번호로 서버별 세션 ID를 구분한다.
+		// 세션의 생성과 해제를 알린다.
 		SessionManager(net::INetBackend& backend, std::uint32_t maxConnections,
 		               const SessionFactoryConfig& factory, helix::IServerApp* app,
 		               std::uint32_t nodeId = 0, ISessionObserver* observer = nullptr);
 		~SessionManager();
 
-		// 수락된 소켓으로 세션 생성. 한계 초과 시 nullptr.
+		// 수락한 연결에 세션을 만든다.
 		[[nodiscard]] Session* Create(net::NativeHandle sock, const helix::Endpoint& remote);
 
 		[[nodiscard]] Session* Find(helix::SessionId id);
 
-		// Session::Release(ref==0)에서만 호출. 맵에서 제거(삭제는 호출자).
+		// 세션이 해제될 때 목록에서 제거한다.
 		void Remove(helix::SessionId id);
 
 		[[nodiscard]] std::size_t Count() const;

@@ -7,8 +7,7 @@
 
 using namespace helix::tasks;
 
-// One scheduler per application. Handlers choose their own execution policy.
-// In network callbacks copy IDs and payloads, and return busy on invalid future.
+// 핸들러마다 같은 스케줄러에서 실행 방식을 선택한다.
 int main(int argc, char** argv)
 {
 	helix::config::ConfigLoader loader;
@@ -53,7 +52,7 @@ int main(int argc, char** argv)
 			--guild->members;
 		});
 		scheduler->Close();
-		// Only the owner waits here. Never block a worker or the network callback.
+		// 작업을 제출한 스레드에서 완료를 기다린다.
 		for (auto& result : results) { result.get(); }
 	}
 	catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
