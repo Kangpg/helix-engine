@@ -9,6 +9,15 @@ add_custom_command(
 	VERBATIM)
 add_library(helix_protocol STATIC src/Codec.cpp src/Messages.cpp src/ProtobufSerializer.cpp src/SerializerRegistry.cpp "${_generated}/helix_mmo.pb.cc" "${_generated}/helix_mmo.pb.h")
 add_library(helix::protocol ALIAS helix_protocol)
+if(HELIX_BUILD_TASKS AND HELIX_BUILD_SAMPLES)
+	set(_meadow "${HELIX_SOURCE_ROOT}/protos/helix_meadow.proto")
+	add_custom_command(
+		OUTPUT "${_generated}/helix_meadow.pb.cc" "${_generated}/helix_meadow.pb.h"
+		COMMAND protobuf::protoc --proto_path=${HELIX_SOURCE_ROOT}/protos --cpp_out=${_generated} ${_meadow}
+		DEPENDS "${_meadow}" protobuf::protoc VERBATIM)
+	add_library(helix_meadow_wire STATIC "${_generated}/helix_meadow.pb.cc" "${_generated}/helix_meadow.pb.h")
+	target_link_libraries(helix_meadow_wire PUBLIC helix_protocol)
+endif()
 set_target_properties(helix_protocol PROPERTIES EXPORT_NAME protocol)
 target_compile_features(helix_protocol PUBLIC cxx_std_20)
 target_link_libraries(helix_protocol PUBLIC protobuf::libprotobuf)

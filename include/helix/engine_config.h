@@ -62,7 +62,7 @@ namespace helix::config
 		std::uint32_t worldMaxCommandsPerTick = 1024;
 		std::uint32_t worldTickMs = 50;
 		// C++ experimental staged world; C# has an independent runtime.
-		std::string worldExecution = "sequential"; // sequential | parallel
+		std::string worldExecution = "sequential"; // sequential | parallel | meadow_room | meadow_parallel | meadow_graph | meadow_locked | meadow_sector | meadow_resource
 		std::uint32_t worldWorkerThreads = 4;
 		std::uint32_t worldBatchSize = 128;
 		double worldCellSize = 16.0;
@@ -83,6 +83,12 @@ namespace helix::config
 		std::uint32_t kafkaPollIntervalMs = 10;
 		// [protocol] — selection is consumed by the application composition root.
 		std::string protocolSerializer = "protobuf";
+
+		// [tasks] — optional C++ handler scheduler. No threads until explicitly created.
+		std::uint32_t taskWorkers = 4;
+		std::uint32_t taskRoomThreads = 0;
+		std::uint32_t taskMaxPending = 4096;
+		std::uint32_t meadowBots = 0; // server-owned NPCs per Meadow world
 	};
 
 	class ConfigLoader

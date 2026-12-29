@@ -9,6 +9,12 @@
 #ifdef HELIX_HAS_FLATBUFFERS
 #include "helix/protocol/flatbuffers_serializer.h"
 #endif
+#ifdef HELIX_HAS_MEADOW
+#include "Meadow.h"
+#include <string_view>
+namespace helix::meadow { std::string HandleAction(World&, EntityId, std::string_view); }
+#endif
+#include <functional>
 #include <algorithm>
 #include <condition_variable>
 #include <csignal>
@@ -49,9 +55,11 @@ class WorldApp final : public helix::IServerApp
 {
 public:
 	WorldApp(const helix::config::EngineConfig& config, std::shared_ptr<const helix::protocol::IServerPacketSerializer> serializer,
-		std::unique_ptr<TWorld> field, std::unique_ptr<TWorld> arena)
+		std::unique_ptr<TWorld> field, std::unique_ptr<TWorld> arena,
+		std::function<void(TWorld&, TWorld&)> step = [](TWorld& a, TWorld& b) { a.Tick(); b.Tick(); },
+		bool singleArena = false)
 		: _serializer(std::move(serializer)), _field(std::move(field)), _arena(std::move(arena)),
-		  _tickMs(config.worldTickMs) {}
+		  _actions(config.protocolSerializer == "protobuf"), _tickMs(config.worldTickMs), _step(std::move(step)), _singleArena(singleArena) {}
 	~WorldApp() override { OnStop(); }
 	void OnStart(helix::Server&) override
 	{
@@ -62,7 +70,13 @@ public:
 			std::unique_lock lock(mutex);
 			while (!stop.stop_requested())
 			{
-				_field->Tick(); _arena->Tick();
+				try { _step(_singleArena ? *_arena : *_field, *_arena); }
+				catch (const std::exception& e)
+				{
+					std::cerr << "World tick failure: " << e.what() << std::endl;
+					g_server->Stop();
+					return;
+				}
 				wake.wait_for(lock, stop, std::chrono::milliseconds(_tickMs), [] { return false; });
 			}
 		});
@@ -81,6 +95,22 @@ public:
 	}
 	void OnMessage(helix::Session& session, helix::ByteSpan bytes) override
 	{
+#ifdef HELIX_HAS_MEADOW
+		if constexpr (std::is_same_v<TWorld, helix::meadow::World>)
+		{
+			if (_actions && bytes.size() >= 4)
+			{
+				std::string_view raw(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+				if (raw.starts_with("HMA1"))
+				{
+					const auto reply = helix::meadow::HandleAction(World(session.Id()), session.Id(), raw.substr(4));
+					if (session.Send(helix::ByteSpan(reinterpret_cast<const std::byte*>(reply.data()), reply.size())) != helix::Status::Ok)
+						{ session.Close(helix::SessionCloseReason::IoError); }
+					return;
+				}
+			}
+		}
+#endif
 		msg::ClientPacket request;
 		if (!_serializer->DecodeClient(bytes, request))
 			{ Reply(session, msg::MakeReply(0, msg::ReplyStatus::Invalid)); return; }
@@ -111,10 +141,13 @@ public:
 private:
 	void Reply(helix::Session& session, const msg::ServerPacket& packet) { SendReply(session, packet, *_serializer); }
 	std::shared_ptr<const helix::protocol::IServerPacketSerializer> _serializer;
-	TWorld& World(EntityId id) { return (id & 1) ? *_field : *_arena; }
+	TWorld& World(EntityId id) { return (!_singleArena && (id & 1)) ? *_field : *_arena; }
 	std::unique_ptr<TWorld> _field;
 	std::unique_ptr<TWorld> _arena;
+	bool _actions;
 	std::uint32_t _tickMs;
+	std::function<void(TWorld&, TWorld&)> _step;
+	bool _singleArena;
 	std::jthread _ticker;
 };
 
@@ -134,7 +167,66 @@ int main(int argc, char** argv)
 	std::cout << "serializer=" << config->protocolSerializer << std::endl;
 	std::unique_ptr<helix::IServerApp> app;
 	const WorldLimits limits{ config->worldMaxEntities, config->worldMaxPendingCommands, config->worldMaxCommandsPerTick };
-	if (config->worldExecution == "parallel")
+	if (config->worldExecution.starts_with("meadow_"))
+	{
+#ifdef HELIX_HAS_MEADOW
+		using namespace helix::meadow;
+		const std::string_view option = argc >= 3 ? argv[2] : "";
+		const bool raid = option == "--raid-stats";
+		const bool single = raid || option == "--arena-stats";
+		const bool probe = single && argc == 4 && std::string_view(argv[3]) == "--probe-locks";
+		if (single && (config->ip != "127.0.0.1" || config->transport != "tcp"))
+			{ std::cerr << "Arena measurements require loopback TCP"; return 1; }
+		auto driver = std::make_shared<Driver>(*config,probe);
+		auto arena = std::make_unique<World>(2,true,*config);
+		if (raid)
+		{
+			for (std::size_t i=0; i<RaidTargets; ++i)
+			{
+				if (!arena->QueueAdd({RaidFirst+i,{},RaidHealth})) { std::cerr << "Raid target queue full"; return 1; }
+			}
+		}
+		app = std::make_unique<WorldApp<World>>(*config, serializer,
+			single ? nullptr : std::make_unique<World>(1, false, *config), std::move(arena),
+			[driver,single,raid,probe](World& a, World& b)
+			{
+				World* worlds[]{ &a, &b };
+				if (!single) { driver->Tick(worlds); return; }
+				const auto stamp = std::chrono::duration_cast<std::chrono::milliseconds>(
+					std::chrono::system_clock::now().time_since_epoch()).count();
+				const auto start = Clock::now();
+				const auto r = driver->Tick(std::span<World* const>(worlds+1,1));
+				const double us = std::chrono::duration<double,std::micro>(Clock::now()-start).count();
+				const auto state = b.Snapshot();
+				std::cout << "T," << stamp << ',' << state->tick << ',' << state->entities.size() << ',' << us
+					<< ',' << r.aiUs << ',' << r.jobs << ',' << r.counts.processed << ',' << r.counts.applied
+					<< ',' << r.counts.rejected << ',' << r.thoughts << ',' << r.candidates << ',' << r.attacks
+					<< ',' << r.recovers << ',' << r.bursts << ',' << r.revives;
+				if (raid || probe)
+				{
+					std::uint64_t damage = 0, active = 0;
+					if (raid)
+					{
+						const auto& all = state->entities;
+						auto it = std::lower_bound(all.begin(),all.end(),RaidFirst,[](const auto& e, EntityId id) {return e.id < id;});
+						for (; it!=all.end() && it->id<RaidFirst+RaidTargets; ++it)
+						{
+							damage += RaidHealth-it->health;
+							active += it->health<RaidHealth;
+						}
+					}
+					std::cout << ',' << r.locks.attempts << ',' << r.locks.misses << ',' << r.locks.waitNs
+						<< ',' << r.targetLocks.attempts << ',' << r.targetLocks.misses << ',' << r.targetLocks.waitNs
+						<< ',' << damage << ',' << active;
+				}
+				std::cout << std::endl;
+			}, single);
+#else
+		std::cerr << "Meadow requires HELIX_BUILD_TASKS=ON\n";
+		return 1;
+#endif
+	}
+	else if (config->worldExecution == "parallel")
 	{
 #ifdef HELIX_HAS_PARALLEL_MMO
 		auto executor = CreateTaskflowWorldExecutor(config->worldWorkerThreads);

@@ -1,0 +1,16 @@
+[mmo]
+execution = "meadow_parallel"
+max_entities = 10000
+max_pending_commands = 16384
+max_commands_per_tick = 16384
+batch_size = 64
+cell_size = 16.0
+visibility_radius = 50.0
+tick_ms = 50
+
+[meadow]
+bots = 64
+
+[tasks]
+worker_threads = 4
+max_pending = 4096

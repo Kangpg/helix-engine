@@ -27,7 +27,8 @@ def main():
     output = ROOT / args.output
     output.mkdir(parents=True, exist_ok=True)
     subprocess.run([compiler, "--proto_path=" + str(ROOT / "protos"),
-                    "--python_out=" + str(output), str(ROOT / "protos/helix_mmo.proto")], check=True)
+                    "--python_out=" + str(output), str(ROOT / "protos/helix_mmo.proto"),
+                    str(ROOT / "protos/helix_meadow.proto")], check=True)
     print(f"Generated Python Protobuf messages in {output}")
 
 

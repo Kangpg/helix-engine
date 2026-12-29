@@ -1,0 +1,27 @@
+[network]
+ip = "127.0.0.1"
+transport = "tcp"
+io_threads = 4
+max_connections = 8192
+backlog = 512
+concurrent_accepts = 64
+
+[logging]
+level = "warn"
+
+[mmo]
+execution = "meadow_room"
+max_entities = 10000
+max_pending_commands = 32768
+max_commands_per_tick = 32768
+cell_size = 16.0
+visibility_radius = 50.0
+tick_ms = 50
+batch_size = 64
+
+[meadow]
+bots = 3840
+
+[tasks]
+worker_threads = 4
+max_pending = 32768

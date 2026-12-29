@@ -234,28 +234,40 @@ namespace helix::config
 		c.rioBufferSize = rioLimit("buffer_size", c.rioBufferSize);
 		c.rioCompletionQueueSize = rioLimit("completion_queue_size", c.rioCompletionQueueSize);
 
-		const auto serviceLimit = [this](const char* section, const char* key, std::uint32_t fallback)
+		const auto sectionLimit = [this](const char* section, const char* key, std::uint32_t fallback)
 		{
 			const auto text = Value(section, key, std::to_string(fallback));
 			std::uint32_t value = 0;
 			const auto result = std::from_chars(text.data(), text.data() + text.size(), value);
 			return result.ec == std::errc{} && result.ptr == text.data() + text.size() ? value : 0u;
 		};
+		c.taskWorkers = sectionLimit("tasks", "worker_threads", c.taskWorkers);
+		c.taskMaxPending = sectionLimit("tasks", "max_pending", c.taskMaxPending);
+		// Zero disables the room lanes. Do not silently accept malformed input as zero.
+		const auto roomThreads = Value("tasks", "room_threads", std::to_string(c.taskRoomThreads));
+		const auto bots = Value("meadow", "bots", "0");
+		const auto parsedBots = std::from_chars(bots.data(), bots.data()+bots.size(), c.meadowBots);
+		const auto rooms = std::from_chars(roomThreads.data(), roomThreads.data() + roomThreads.size(), c.taskRoomThreads);
 		c.serviceRpcListen = Value("services", "rpc_listen", c.serviceRpcListen);
 		c.serviceRpcTarget = Value("services", "rpc_target", c.serviceRpcTarget);
-		c.serviceDeadlineMs = serviceLimit("services", "deadline_ms", c.serviceDeadlineMs);
-		c.serviceMaxPending = serviceLimit("services", "max_pending", c.serviceMaxPending);
-		c.serviceMaxMessageBytes = serviceLimit("services", "max_message_bytes", c.serviceMaxMessageBytes);
+		c.serviceDeadlineMs = sectionLimit("services", "deadline_ms", c.serviceDeadlineMs);
+		c.serviceMaxPending = sectionLimit("services", "max_pending", c.serviceMaxPending);
+		c.serviceMaxMessageBytes = sectionLimit("services", "max_message_bytes", c.serviceMaxMessageBytes);
 		c.kafkaBrokers = Value("kafka", "brokers", c.kafkaBrokers);
 		c.kafkaTopic = Value("kafka", "topic", c.kafkaTopic);
 		c.kafkaClientId = Value("kafka", "client_id", c.kafkaClientId);
 		c.kafkaConsumerGroup = Value("kafka", "consumer_group", c.kafkaConsumerGroup);
-		c.kafkaDeliveryTimeoutMs = serviceLimit("kafka", "delivery_timeout_ms", c.kafkaDeliveryTimeoutMs);
-		c.kafkaShutdownTimeoutMs = serviceLimit("kafka", "shutdown_timeout_ms", c.kafkaShutdownTimeoutMs);
-		c.kafkaPollIntervalMs = serviceLimit("kafka", "poll_interval_ms", c.kafkaPollIntervalMs);
+		c.kafkaDeliveryTimeoutMs = sectionLimit("kafka", "delivery_timeout_ms", c.kafkaDeliveryTimeoutMs);
+		c.kafkaShutdownTimeoutMs = sectionLimit("kafka", "shutdown_timeout_ms", c.kafkaShutdownTimeoutMs);
+		c.kafkaPollIntervalMs = sectionLimit("kafka", "poll_interval_ms", c.kafkaPollIntervalMs);
 
 		// --- 검증 ---
 		std::ostringstream err;
+		if (parsedBots.ec != std::errc{} || parsedBots.ptr != bots.data()+bots.size() ||
+			c.meadowBots >= c.worldMaxEntities || c.meadowBots > 10000)
+			{ err << "meadow.bots must be 0..10000 and below max_entities; "; }
+		if (!c.taskWorkers || !c.taskMaxPending || rooms.ec != std::errc{} || rooms.ptr != roomThreads.data() + roomThreads.size())
+			{ err << "tasks.worker_threads and max_pending must be positive; room_threads must be unsigned; "; }
 		for (const auto limit : {c.serviceDeadlineMs, c.serviceMaxPending, c.serviceMaxMessageBytes,
 			c.kafkaDeliveryTimeoutMs, c.kafkaShutdownTimeoutMs, c.kafkaPollIntervalMs})
 			if (!limit || limit > 2147483647u) { err << "services/kafka limits must be 1..INT_MAX; "; break; }
@@ -265,7 +277,11 @@ namespace helix::config
 			c.kafkaTopic.empty() || c.kafkaClientId.empty() || c.kafkaConsumerGroup.empty())
 			err << "services/kafka endpoints and identifiers are required; ";
 		if (c.protocolSerializer.empty()) { err << "protocol.serializer is required; "; }
-		if (c.worldExecution != "sequential" && c.worldExecution != "parallel") { err << "mmo.execution must be sequential|parallel; "; }
+		if (c.worldExecution != "sequential" && c.worldExecution != "parallel" && c.worldExecution != "meadow_room" &&
+			c.worldExecution != "meadow_parallel" && c.worldExecution != "meadow_graph" &&
+			c.worldExecution != "meadow_locked" && c.worldExecution != "meadow_sector" &&
+			c.worldExecution != "meadow_resource")
+			{ err << "mmo.execution must be sequential|parallel|meadow_room|meadow_parallel|meadow_graph|meadow_locked|meadow_sector|meadow_resource; "; }
 		if (c.worldWorkerThreads == 0 || c.worldBatchSize == 0 || c.worldMaxHitsPerTick == 0 ||
 			c.worldCellSize <= 0 || c.worldVisibilityRadius < 0)
 			{ err << "mmo parallel worker/batch/hit/cell limits must be positive; visibility_radius must be >= 0; "; }

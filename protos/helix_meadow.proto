@@ -1,0 +1,36 @@
+syntax = "proto3";
+package helix.meadow.wire;
+
+// Optional Meadow sample extension: 4-byte frame length, ASCII HMA1, then Protobuf.
+message Burst {}
+message Recover {}
+message Radar {}
+message Request {
+  uint32 version = 1;
+  uint64 request_id = 2;
+  oneof command {
+    Burst burst = 13;
+    Recover recover = 14;
+    Radar radar = 15;
+  }
+}
+message Bot {
+  uint64 id = 1;
+  double x = 2;
+  double z = 3;
+  int32 hp = 4;
+  uint32 action = 5;
+}
+message Nearby {
+  uint64 tick = 1;
+  uint32 population = 2;
+  repeated Bot bots = 3;
+}
+message Response {
+  uint32 version = 1;
+  uint64 request_id = 2;
+  oneof body {
+    uint32 status = 11;  // 1 queued, 2 busy, 3 invalid, 4 pending
+    Nearby nearby = 13;
+  }
+}
