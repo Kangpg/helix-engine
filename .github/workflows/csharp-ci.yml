@@ -33,16 +33,16 @@ jobs:
         shell: pwsh
         run: |
           $taskFlatc = if ($IsWindows) { './build/interop/Debug/flatc.exe' } else { './build/interop/flatc' }
-          ./tools/generate_serialization_schema.ps1 -Flatc $taskFlatc
+          ./Tests/Tools/generate_serialization_schema.ps1 -Flatc $taskFlatc
           git diff --exit-code -- csharp/Helix.Protocol.FlatBuffers/Generated
       - name: Prepare generated Protobuf test client
-        run: python -m pip install --target build/protobuf-python -r tools/requirements-protobuf.txt
+        run: python -m pip install --target build/protobuf-python -r Tests/Tools/requirements-protobuf.txt
       - name: Verify native and managed protocol on Windows
         if: runner.os == 'Windows'
-        run: python tools/verify_engines.py --native-dir build/interop/Debug --protoc build/interop/_deps/helix_protoc-src/bin/protoc.exe --native-backend iocp_rio
+        run: python Tests/Tools/verify_engines.py --native-dir build/interop/Debug --protoc build/interop/_deps/helix_protoc-src/bin/protoc.exe --native-backend iocp_rio
       - name: Verify native and managed protocol on Linux
         if: runner.os == 'Linux'
-        run: python tools/verify_engines.py --native-dir build/interop --protoc build/interop/_deps/helix_protoc-src/bin/protoc
+        run: python Tests/Tools/verify_engines.py --native-dir build/interop --protoc build/interop/_deps/helix_protoc-src/bin/protoc
       - name: Build independent serialization benchmark and check six codec round-trips
         run: |
           dotnet build csharp/benchmarks/Helix.SerializationBenchmarks/Helix.SerializationBenchmarks.csproj -c Release -m:1

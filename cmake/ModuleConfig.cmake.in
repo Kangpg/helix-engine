@@ -1,0 +1,3 @@
+include(CMakeFindDependencyMacro)
+@HELIX_MODULE_DEPENDENCIES@
+include("${CMAKE_CURRENT_LIST_DIR}/helix@Module@Targets.cmake")

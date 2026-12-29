@@ -97,7 +97,7 @@ GEMINI.md
 !.env.example
 *.pem
 *.key
-/tools/gui/presets.json
+/Tests/Tools/gui/presets.json
 /BenchmarkDotNet.Artifacts/
 
 # ── Benchmark run output ─────────────────────

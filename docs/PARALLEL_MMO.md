@@ -4,6 +4,7 @@
 
 범용 네트워크 엔진에 붙이는 콘텐츠 처리 실험이다. 이 문서의 tick·전투·AOI 규칙은 해당 예제 월드에 적용한다. 엔진을 사용하는 앱은 자체 콘텐츠와 처리 구조를 구성한다.
 
+
 ## 목적과 실행
 
 `ParallelWorldInstance`는 한 전장의 이동·공격 판정·서로 다른 대상의 HP 갱신을 여러 worker가 실행하도록 한다. 기존 `WorldInstance`는 명령 순차 적용의 비교/호환 경로다. 두 경로의 게임 규칙이 완전히 같은 것은 아니다. 병렬화 비교는 **동일한 새 단계별 규칙**을 순차 executor와 Taskflow executor에서 실행한다.
@@ -13,7 +14,7 @@ cmake --preset windows-x64-full -DHELIX_BUILD_PARALLEL_MMO=ON
 cmake --build --preset windows-full-release --parallel 8
 ctest --test-dir build/windows-x64 -C Release --output-on-failure
 $env:HELIX_MMO__EXECUTION="parallel"
-./build/windows-x64/Release/helix_world_server.exe config/helix.toml
+./build/windows-x64/Release/helix_world_server.exe
 ```
 
 설정은 기본값 → 파일 → `HELIX_MMO__*` 환경변수 순서다. `execution=parallel`인데 선택 모듈을 빌드하지 않았으면 샘플이 기동을 거부한다. 기본 실행은 기존 `sequential`이다. 기동 후 worker 구성 hot reload는 지원하지 않는다.
@@ -77,7 +78,7 @@ executor는 반환/예외 전파 전에 시작된 모든 작업을 회수해야 
 | [enkiTS](https://github.com/dougbinks/enkiTS) | 가벼운 데이터/작업 병렬 실행·명시적 의존성·thread-pinned task·커스텀 allocator. 배치 스케줄링 비용을 줄일 때 비교 후보 |
 | [Marl](https://github.com/google/marl) | thread/fiber 혼합 실행기. 공식 저장소가 2026-04-27 archive 상태여서 첫 의존성으로 선택하지 않음 |
 
-공개 `IWorldExecutor::Execute(span<WorldTask>)`에 Taskflow 타입을 노출하지 않는다. 순차 adapter는 그래프의 위상 순서로 실행하는 정확성/비용 비교 기준이다. Taskflow adapter는 같은 그래프를 프로세스 공용 pool에서 실행한다. 라이브러리 간 성능 비교는 아직 수행하지 않았다. 설치 소비자는 `helix::mmo_parallel`을 링크하며 Taskflow 헤더를 설치할 필요가 없고 원 라이선스는 설치물에 포함한다.
+공개 `IWorldExecutor::Execute(span<WorldTask>)`에 Taskflow 타입을 노출하지 않는다. 순차 adapter는 그래프의 위상 순서로 실행하는 정확성/비용 비교 기준이다. Taskflow adapter는 같은 그래프를 프로세스 공용 pool에서 실행한다. 라이브러리 간 성능 비교는 아직 수행하지 않았다. 병렬 월드는 Tests에서 `helix_mmo_parallel`로 빌드한다.
 
 ## 검증과 측정 재현
 
@@ -87,9 +88,9 @@ cmake -S cpp -B build/parallel -DHELIX_BUILD_TESTS=ON -DHELIX_BUILD_PROTOCOL=OFF
 cmake --build build/parallel --config Release --parallel 8
 ctest --test-dir build/parallel -C Release --output-on-failure
 # C# 빌드 없이 Python Protobuf 클라이언트로 두 native 실행 모드 확인
-python tools/verify_parallel_world.py --backend iocp_rio
+python Tests/Tools/verify_parallel_world.py --backend iocp_rio
 # 빌드와 테스트가 끝난 뒤 순차 측정
-python tools/parallel_world_benchmark.py
+python Tests/Tools/parallel_world_benchmark.py
 ```
 
 Python 통신 도구는 기존 `build/protobuf-python` runtime과 일치하는 protoc가 필요하다. [빌드 가이드](BUILD.md)의 Python 준비 절차를 따른다. `verify_parallel_world.py`는 자체 localhost 프로세스만 생성/종료한다. Windows terminate 정리는 graceful shutdown 증거가 아니다.
@@ -104,7 +105,7 @@ tick 시간은 lifecycle·복사·index·DAG 구축/검증·판정·대상 분�
 
 Windows x64 Release의 전체 CTest 6/6, Protocol OFF 독립 C++ 구성 4/4, 선택 모듈 OFF의 기존 월드 테스트를 통과했다. 최종 소스로 재설치한 SDK의 외부 CMake 소비자는 Taskflow 헤더 없이 빌드·실행했다. Python 클라이언트의 실제 IOCP/RIO 통신은 기존 순차·병렬 서버 모두 통과했다. C#은 이번 검증에서 빌드하지 않았다. Linux·원격 CI·TSan은 미실행이다.
 
-최종 바이너리는 `python tools/parallel_world_benchmark.py --out out/parallel-world-final`로 측정했다. 엔티티 4,096개, warmup 10 ticks, 측정 100 ticks, 3 runs이며 배치 128·셀 크기 4·가시거리 10·광역 반경 0.15·hit 예산 131,072를 사용했다.
+최종 바이너리는 `python Tests/Tools/parallel_world_benchmark.py --out out/parallel-world-final`로 측정했다. 엔티티 4,096개, warmup 10 ticks, 측정 100 ticks, 3 runs이며 배치 128·셀 크기 4·가시거리 10·광역 반경 0.15·hit 예산 131,072를 사용했다.
 
 | 시나리오 | inline tick p99 µs | Taskflow 4 workers tick p99 µs |
 |---|---:|---:|

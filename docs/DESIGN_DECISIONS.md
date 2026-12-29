@@ -19,7 +19,7 @@ Server server;
 return server.Run(std::make_unique<GameServer>());
 ```
 
-파일 선택 규칙을 SDK 한 곳에서 관리하기 위해 [Server 기본 생성자](../src/core/Server.cpp)가 내부적으로 [LoadSetup()](../src/config/EngineConfig.cpp)을 호출한다. 실행 파일 위치를 기준으로 `config/helix_setup.toml`을 찾으므로 실행한 폴더가 달라져도 같은 파일을 읽는다. 앱이 직접 `LoadSetup()`을 호출하는 방식은 파일명을 숨길 수 있지만 초기화 순서는 여전히 앱마다 알아야 한다.
+파일 선택 규칙을 SDK 한 곳에서 관리하기 위해 [Server 기본 생성자](../Core/Engine/src/core/Server.cpp)가 내부적으로 [LoadSetup()](../Core/Engine/src/config/EngineConfig.cpp)을 호출한다. 실행 파일 위치를 기준으로 `config/helix_setup.toml`을 찾으므로 실행한 폴더가 달라져도 같은 파일을 읽는다. 앱이 직접 `LoadSetup()`을 호출하는 방식은 파일명을 숨길 수 있지만 초기화 순서는 여전히 앱마다 알아야 한다.
 
 ### 비용과 예외
 
@@ -35,9 +35,9 @@ return server.Run(std::make_unique<GameServer>());
 
 ### 문제
 
-[IServerApp](../include/helix/server_app.h)은 완성된 메시지를 `OnMessage()`로 전달한다. 이 함수에서 다른 파일의 함수나 클래스를 호출할 수 있다. 다만 처리 코드를 파일별로 옮겨도 어떤 요청을 어느 함수로 보낼지 정하는 코드는 남는다.
+[IServerApp](../Core/Engine/include/helix/server_app.h)은 완성된 메시지를 `OnMessage()`로 전달한다. 이 함수에서 다른 파일의 함수나 클래스를 호출할 수 있다. 다만 처리 코드를 파일별로 옮겨도 어떤 요청을 어느 함수로 보낼지 정하는 코드는 남는다.
 
-[GameServer](../GameServer/main.cpp)는 받은 메시지를 그대로 돌려주기 때문에 분기가 필요 없다. [MMO 예제](../cpp/Helix.Mmo/samples/server.cpp)는 역직렬화와 검증을 마친 뒤 같은 함수에서 세 가지 요청을 구분한다.
+[GameServer](../GameServer/main.cpp)는 받은 메시지를 그대로 돌려주기 때문에 분기가 필요 없다. [MMO 예제](../Tests/MMO/samples/server.cpp)는 역직렬화와 검증을 마친 뒤 같은 함수에서 세 가지 요청을 구분한다.
 
 | 요청 | 콜백에서 하는 일 | 응답의 의미 |
 |---|---|---|
@@ -55,7 +55,7 @@ return server.Run(std::make_unique<GameServer>());
 
 ### 검토안 A. Dispatcher에 핸들러 함수 포인터 등록
 
-서버 시작 시 앱이 요청 종류와 처리 함수의 연결을 한 번 등록한다. 아래는 [MMO 메시지 타입](../cpp/Helix.Protocol/include/helix/protocol/messages.h)을 사용한 API 초안이다. 현재 SDK에는 이 등록 API가 없다.
+서버 시작 시 앱이 요청 종류와 처리 함수의 연결을 한 번 등록한다. 아래는 [MMO 메시지 타입](../Modules/Protocol/include/helix/protocol/messages.h)을 사용한 API 초안이다. 현재 SDK에는 이 등록 API가 없다.
 
 ```cpp
 dispatcher.Register<msg::Move>(&HandleMove);
@@ -72,13 +72,13 @@ dispatcher.Register<msg::Attack>(&HandleAttack);
 
 가상의 `LoginReq`를 하나 추가한다고 가정한다. 메시지 정의부터 처리 함수 호출까지 수정할 파일을 적어 보고, 연결을 빠뜨렸을 때 빌드·서버 시작·첫 요청 중 언제 알 수 있는지 비교한다. 이 과정을 앱에서 관리할지, 여러 앱이 공유하는 모듈로 제공할지도 열어 둔다.
 
-처리 함수를 찾는 방식과 실행 시점은 별개다. [WorldInstance](../cpp/Helix.Mmo/src/WorldInstance.cpp)는 이동을 큐에 담고 `Tick()`에서 적용한다. 반면 조회는 이미 게시된 상태를 읽는다. 두 경로를 모두 유지할 수 있는지 확인해야 한다.
+처리 함수를 찾는 방식과 실행 시점은 별개다. [WorldInstance](../Tests/MMO/src/WorldInstance.cpp)는 이동을 큐에 담고 `Tick()`에서 적용한다. 반면 조회는 이미 게시된 상태를 읽는다. 두 경로를 모두 유지할 수 있는지 확인해야 한다.
 
 ### 검증 계획
 
 - 이동과 조회를 별도 파일로 옮긴 뒤 기존 응답과 큐 포화 시 동작이 유지되는지 확인한다.
 - 알 수 없는 요청이나 잘못된 메시지가 정상 처리 함수에 도달하지 않는지 확인한다.
-- 콜백 종료 후 실행되는 작업이 수신 버퍼를 참조하지 않는지 확인한다. [ByteSpan의 유효 기간](../include/helix/server_app.h)은 콜백이 끝날 때까지다.
+- 콜백 종료 후 실행되는 작업이 수신 버퍼를 참조하지 않는지 확인한다. [ByteSpan의 유효 기간](../Core/Engine/include/helix/server_app.h)은 콜백이 끝날 때까지다.
 
 ## 003. 핸들러를 어느 스레드에서 언제 실행할까?
 
@@ -88,9 +88,9 @@ dispatcher.Register<msg::Attack>(&HandleAttack);
 
 ### 현재 동작
 
-C++ TCP 경로에서는 [ServerCore::WorkerLoop](../src/core/ServerCore.cpp)가 수신 완료를 처리하고 [Session::OnRecvComplete → OnData](../src/session/Session.cpp)를 거쳐 같은 I/O 워커에서 `OnMessage()`를 호출한다. 여기서 DB 응답을 기다리면 그동안 해당 워커는 다른 I/O 완료를 처리할 수 없다. `ioThreads`는 I/O 워커 수를 정하며, 요청별 실행 위치를 지정하지 않는다.
+C++ TCP 경로에서는 [ServerCore::WorkerLoop](../Core/Engine/src/core/ServerCore.cpp)가 수신 완료를 처리하고 [Session::OnRecvComplete → OnData](../Core/Engine/src/session/Session.cpp)를 거쳐 같은 I/O 워커에서 `OnMessage()`를 호출한다. 여기서 DB 응답을 기다리면 그동안 해당 워커는 다른 I/O 완료를 처리할 수 없다. `ioThreads`는 I/O 워커 수를 정하며, 요청별 실행 위치를 지정하지 않는다.
 
-[MMO 예제](../cpp/Helix.Mmo/samples/server.cpp)는 앱이 이미 실행 시점을 나누는 사례다. 수신 콜백에서 이동 명령을 큐에 넣고, 별도 스레드가 `Tick()`을 호출할 때 월드 상태를 변경한다.
+[MMO 예제](../Tests/MMO/samples/server.cpp)는 앱이 이미 실행 시점을 나누는 사례다. 수신 콜백에서 이동 명령을 큐에 넣고, 별도 스레드가 `Tick()`을 호출할 때 월드 상태를 변경한다.
 
 ### 앱이 실행 위치를 지정하는 두 방식
 

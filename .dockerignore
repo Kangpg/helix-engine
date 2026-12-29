@@ -8,7 +8,7 @@ vcpkg_installed/
 **/*.ilk
 **/*.log
 docs/
-samples/**/x64/
+Tests/Samples/**/x64/
 
 # Local AI assistant configuration
 .agents/

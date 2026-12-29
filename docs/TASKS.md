@@ -18,7 +18,7 @@
 #include <helix/tasks/scheduler.h>
 using namespace helix::tasks;
 
-// 앱 시작 시 한 번 생성한다. config는 ConfigLoader가 읽은 설정이다.
+// 앱 시작 시 한 번 생성한다. config는 테스트 앱의 TestConfig다.
 auto jobs = CreateScheduler({config->taskWorkers, config->taskRoomThreads, config->taskMaxPending});
 
 // 핸들러에서 플레이어와 길드의 수명이 보장되는 핸들을 값으로 캡처한다.
@@ -44,6 +44,24 @@ if (!joined.valid()) { return ReplyBusy(); }
 - `Close()`는 신규 제출을 막고 즉시 반환한다. 제출자를 멈추고 소유 스레드에서 스케줄러를 파괴하면 이미 받은 작업을 마칠 때까지 기다린다. 작업이 참조하는 상태는 그때까지 유지한다.
 - 기존 `WorldInstance`의 틱은 단일 writer다. [병렬 월드](PARALLEL_MMO.md)의 단계별 실행기와 이 모듈의 풀은 별개다. 두 기능을 함께 쓰면 두 풀과 룸 스레드의 총수를 고려한다.
 
+## DB 작업을 워커 큐로 보내기
+
+[핸들러 예제](../Tests/Tasks/handlers.cpp)의 `LoadGold`는 플레이어 ID로 모의 조회를 제출한다. 조회가 끝나면 게임 스케줄러의 `Serial` 작업이 플레이어의 수명을 확인하고 결과를 반영한다. 실제 서버에서는 재접속이나 다른 요청으로 상태가 바뀌었는지 세션 ID와 요청 버전도 확인한다.
+
+```cpp
+auto db = helix::CreateWorkerQueue({ config->dbWorkers, config->dbMaxPending });
+auto pending = db->TrySubmit(playerId, [playerId, &repository]
+{
+	repository.Save(playerId);
+});
+if (!pending.valid()) { return Busy; }
+```
+
+- 작업에 키를 주면 같은 큐에서 같은 키로 접수한 작업끼리 순서를 지킨다. 담당 스레드는 바뀔 수 있다. 순서가 필요 없는 경우 `TrySubmit(job)`을 쓴다.
+- 이 큐와 게임 스케줄러는 순서를 공유하지 않는다. DB 호출 중 게임 상태를 직접 수정하지 않는다. 입출력 콜백은 결과를 기다리지 않는다. 예제의 `get()`은 종료 시 메인 스레드에서 실행한다.
+- 큐가 찼거나 닫혔거나 함수가 비어 있으면 유효하지 않은 future를 반환한다. 작업에서 발생한 예외는 future에 전달된다.
+- 종료할 때 제출자를 먼저 멈춘다. `Close()`로 접수를 중단하고 소유 스레드에서 큐를 파괴하면 기존 작업이 끝날 때까지 기다린다. 결과를 받는 게임 스케줄러와 DB 의존 객체는 그동안 유지한다.
+
 ## 빌드와 확인
 
 ```powershell
@@ -53,6 +71,6 @@ ctest --test-dir build/tasks -C Release -R "^task-" --no-tests=error --output-on
 ./build/tasks/Release/helix_task_handlers.exe config/helix.toml
 ```
 
-`HELIX_BUILD_TASKS`는 기본 OFF이며 병렬 월드 옵션과 독립적이다. 설치한 SDK에서는 `find_package(helix CONFIG REQUIRED)` 후 `helix::tasks`를 링크한다. `ConfigLoader`도 사용하면 `helix::helix`를 추가한다. Taskflow는 구현 내부에서만 사용한다.
+`HELIX_BUILD_TASKS`는 기본 OFF이며 병렬 월드 옵션과 독립적이다. Tasks를 설치한 뒤 `find_package(helixTasks CONFIG REQUIRED)` 후 `helix::tasks`를 링크한다. `ConfigLoader`도 사용하면 `find_package(helix CONFIG REQUIRED)`로 `helix::helix`를 추가한다. Taskflow는 구현 내부에서만 사용한다.
 
-[설정](CONFIGURATION.md) | [공개 API](../cpp/Helix.Tasks/include/helix/tasks/scheduler.h) | [실행 예제](../cpp/Helix.Tasks/samples/handlers.cpp) | [동시성 테스트](../cpp/Helix.Tasks/tests/scheduler_test.cpp)
+[설정](CONFIGURATION.md) | [공개 API](../Modules/Tasks/include/helix/tasks/scheduler.h) | [실행 예제](../Tests/Tasks/handlers.cpp) | [동시성 테스트](../Tests/Tasks/scheduler_test.cpp)

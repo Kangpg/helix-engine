@@ -22,12 +22,12 @@ Helix는 연결·세션·메시지 송수신을 제공하는 범용 네트워크
 | [예제 메시지 직렬화](SERIALIZATION.md) | Protobuf·FlatBuffers·C# MemoryPack의 메시지 계약 |
 | [MMO 콘텐츠](MMO.md) | 이동·전투·가시성 규칙과 상태 관리 |
 | [C++ 병렬 월드](PARALLEL_MMO.md) | 작업 그래프 콘텐츠 처리 실험과 측정 한계 |
-| [테스트 GUI](../tools/gui/README.md) | 검증 도구 실행과 결과 확인 |
+| [테스트 GUI](../Tests/Tools/gui/README.md) | 검증 도구 실행과 결과 확인 |
 
 ## 구현과 이력
 
 [C++ SDK 설계 기록](DESIGN_DECISIONS.md)에서 기본 설정 자동 로딩을 선택한 이유와 패킷 핸들러 분리 방식을 검토할 때의 판단 기준을 볼 수 있다.
 
-[코드 지도](CODE_MAP.md)는 파일과 클래스의 역할을 설명한다. [Phase 기록](phases/)은 설계·변경·검증 이력이다. KCP 선택 빌드는 [Phase 7](phases/PHASE7.md), SDK 구성은 [Phase 10](phases/PHASE10.md)에 기록했다.
+[코드 지도](CODE_MAP.md)는 현재 구현을 설명한다. [Phase 기록](phases/)에는 이전 설계와 검증 이력이 남아 있다.
 
 [TODO](TODO.md)·[구조 검토](REPORT-high-perf-arch.md)에는 당시의 미구현 기능과 이전 언어 구조가 남아 있다. 현재 사용 절차와 지원 범위는 위 기본 사용 문서를 따른다. 실행별 빌드·측정 산출물은 로컬 `build/`·`out/`에 생성하며 Git에는 포함하지 않는다.

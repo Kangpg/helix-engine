@@ -1,6 +1,13 @@
 # helix-engine — 코드 지도 (CODE_MAP)
 > 코드와 불일치 시 코드가 정본. 갱신일: 2026-12-29
 
+## C++ 프로젝트 경계
+
+- `Core/Engine`은 공개 헤더와 구현, 독립 설치 규칙을 갖는다. `Core/CMakeLists.txt`만으로 빌드한다.
+- `GameServer`와 `Tests`는 설치한 `helix::helix`를 사용한다. 네트워크와 로그 내부 테스트는 코어의 비공개 헤더도 읽는다.
+- `Modules`에는 Tasks, Protocol, Services가 있다. 각 패키지는 필요한 프로젝트가 선택한다.
+- `Tests`에서 MMO, FlatBuffers, 샘플과 벤치마크를 빌드한다. 검증 스크립트는 `Tests/Tools`에 있다.
+
 ## 개요 (레이어 한눈에)
 
 Helix.Engine은 연결·세션·프레이밍·송수신을 담당하는 범용 네트워크 서버 엔진이다. 앱이 메시지 형식과 처리 로직을 정의한다. Helix.Mmo와 이 저장소의 Helix.Protocol은 콘텐츠·메시지 조립 예제로, 엔진 코어와 분리되어 있다. 병렬 월드도 선택 콘텐츠 실험에 해당한다.
@@ -9,23 +16,36 @@ Helix.Engine은 연결·세션·프레이밍·송수신을 담당하는 범용 �
 
 현재 C++와 C#은 독립 엔진이다. C++ 공개 SDK는 ServerCore로 연결되며 선택 C ABI가 SDK를 감싼다. 순수 C# HelixServer는 IServerTransport에 의존하며 기본 TcpServerTransport가 async sockets/Channels를 조립한다. 두 언어의 Helix.Mmo는 네트워크에 의존하지 않고 인스턴스별 이동·전투·AOI 구현을 주입받는다. 아래 native 상세는 C++ 경로에 적용하며 C# P/Invoke 설명은 현재 경로가 아니다.
 
-C++ 코어는 INetBackend/ITransport/IBackplane에 의존하고 각 구현을 팩토리로 받는다. TCP는 backend+Acceptor+Session, KCP(`HELIX_BUILD_KCP=ON`)는 자체 UDP I/O+TransportSession 경로다. Windows는 일반 IOCP 및 실제 IOCP+RIO를 선택한다. QUIC은 미구현이며 C#과의 네이티브 호출 관계는 없다.
+C++은 TCP 연결을 `Acceptor`로 받고 `SessionManager`에서 관리한다. `INetBackend`는 Windows에서 IOCP 또는 IOCP와 RIO를 함께 사용하고 Linux에서 epoll을 사용한다.
 
 ---
 
 ## 공통 메시지 및 독립 Helix.Protocol
 
 - `protos/helix_mmo.proto`: 버전/요청 ID, 이동/공격/조회 oneof, 접속/큐 응답/월드 상태의 wire 계약.
-- `cpp/Helix.Protocol/CMakeLists.txt`: protoc로 build 디렉터리에 C++ 메시지 생성, helix::protocol 공개 target 및 install. `cmake/HelixProtobuf.cmake`는 고정 Protobuf 36.2와 동일 protoc, Abseil 의존성을 복원한다. HELIX_BUILD_PROTOCOL=OFF면 코어/오프라인 MMO에 의존성을 만들지 않는다.
-- `cpp/Helix.Protocol/include/helix/protocol/codec.h`, `src/Codec.cpp`: TryDecodeClient는 파싱, IsValid는 버전/명령/좌표 검증, TryEncode는 응답 직렬화, MakeReply는 큐 응답 생성.
+- `Modules/Protocol/CMakeLists.txt`: protoc로 build 디렉터리에 C++ 메시지 생성, helix::protocol 공개 target 및 install. `cmake/HelixProtobuf.cmake`는 고정 Protobuf 36.2와 동일 protoc, Abseil 의존성을 복원한다. HELIX_BUILD_PROTOCOL=OFF면 코어/오프라인 MMO에 의존성을 만들지 않는다.
+- `Modules/Protocol/include/helix/protocol/codec.h`, `Modules/Protocol/src/Codec.cpp`: TryDecodeClient는 파싱, IsValid는 버전/명령/좌표 검증, TryEncode는 응답 직렬화, MakeReply는 큐 응답 생성.
 - `csharp/Helix.Protocol/Helix.Protocol.csproj`: 빌드 전용 Grpc.Tools 2.84.0 + 관리 Google.Protobuf 3.36.2. 생성 코드는 obj에 있고 gRPC 서버를 만들지 않는다.
 - `csharp/Helix.Protocol/PacketCodec.cs`: 동일 검증 계약과 응답 생성. Engine/Mmo에 의존하지 않는다.
 - 두 WorldServer 샘플이 바이트 ↔ 생성 메시지 ↔ 도메인 명령을 변환하고 세션 ID를 주입한다. 전송/월드 라이브러리는 Protobuf를 알지 않는다.
-- `tools/generate_protocol.py`, `requirements-protobuf.txt`: 같은 스키마의 Python 테스트 클라이언트 생성/runtime. `world_bot.py`는 두 서버 이동·전투·AOI와 invalid/unknown-field/request-id 호환성을 실제 연결로 검증한다.
+- `Tests/Tools/generate_protocol.py`, `requirements-protobuf.txt`: 같은 스키마의 Python 테스트 클라이언트 생성/runtime. `world_bot.py`는 두 서버 이동·전투·AOI와 invalid/unknown-field/request-id 호환성을 실제 연결로 검증한다.
 
 ---
 
-## include/helix/ (공개 SDK 상세)
+## 선택 C++ Helix.Services (gRPC / Kafka)
+
+- `HELIX_BUILD_SERVICES=ON`일 때만 `Modules/Services`를 빌드한다. 코어·MMO는 이 모듈에 의존하지 않으며 C# 구현은 포함하지 않는다.
+- `protos/helix_services.proto`: EventEnvelope와 EventIngress.Publish 계약. eventId 중복 제거는 앱 책임이며 RPC 재시도가 exactly-once를 보장하지 않는다.
+- `Modules/Services/include/helix/services/event.h`: 외부 타입을 노출하지 않는 Event·발행 결과와 IEventPublisher 비동기 admission/completion 계약.
+- `Modules/Services/src/KafkaProducer.cpp`: 바운드 librdkafka 큐, 전용 poll 스레드, broker delivery callback, 종료 시 flush/purge와 실패 통지.
+- `Modules/Services/src/KafkaConsumer.cpp`: 단일 소유자 poll, handler 성공 뒤 offset+1 commit. 실패/예외/파싱 실패는 해당 offset으로 seek하며 seek 실패 시 소비자를 정지시킨다. 외부 부수 효과와 commit은 원자적이지 않다.
+- `Modules/Services/src/EventRpc.cpp`: callback gRPC 서버의 바운드 admission과 broker 확인 뒤 reply. 클라이언트는 명시적 deadline을 둔 동기 호출이므로 tick/네트워크 callback 밖에서 실행한다. cancellation은 수락된 이벤트를 취소하지 않는다.
+- `samples/Options.h`·`samples/main.cpp`: EngineConfig 파일/env 설정을 소비하는 serve/publish/consume 조립 예제. insecure gRPC·PLAINTEXT Kafka로 신뢰 가능한 사설/로컬 환경 범위다.
+- `Tests/Tools/bootstrap_services.py`: upstream 고정 archive/hash, 동일 Protobuf 36.2·Abseil로 gRPC를 재빌드해 ABI 혼합을 피한다. `Tests/Tools/verify_services.py`는 실제 단일 노드 Kafka/KRaft와 통합 테스트를 실행하며 기존 브로커 사용도 지원한다.
+
+---
+
+## Core/Engine/include/helix/ (공개 SDK 상세)
 
 ### helix.h — C++ 사용자가 단 하나만 include 하는 umbrella 헤더 (공개)
 - (클래스/구조체 없음) — `types/session/server_app/server/runtime_data` 헤더를 한데 모아 노출한다.
@@ -62,6 +82,7 @@ C++ 코어는 INetBackend/ITransport/IBackplane에 의존하고 각 구현을 �
 ### server.h — 서버 부트스트랩 진입점(pimpl로 저수준 타입 은닉) (공개)
 - `Server` (클래스) — 설정 로드·실행·세션 조회·scale-out 동작의 공개 파사드(SRP: 부트스트랩/위임).
   - `Server()` / `LoadConfig(configPath)` — 기본 생성 시 실행 파일 옆 필수 설정을 자동으로 읽는다. 별도 경로는 정적 팩토리로 지정한다.
+  - `GetConfig() const` — 서버가 보관한 설정을 읽기 전용 포인터로 반환한다. 월드 서버가 이 설정으로 직렬화기와 실행 모델을 구성한다.
   - `Run(app)` — 앱을 붙여 Stop/시그널까지 블로킹 실행하고 종료코드를 돌려준다. (공개)
   - `Stop()` — 다른 스레드/시그널 핸들러에서 graceful shutdown을 트리거한다. (공개)
   - `FindSession(id)` — SessionId로 활성 세션을 조회한다(없으면 nullptr). (공개)
@@ -71,7 +92,7 @@ C++ 코어는 INetBackend/ITransport/IBackplane에 의존하고 각 구현을 �
   - `ClusterKvSet(key, value, ttlSec)` — 클러스터 공유 KV에 값을 쓴다(비활성 시 false). (공개)
   - `ClusterKvGet(key)` — 공유 KV에서 값을 읽는다(비활성/미발견 시 nullopt). (공개)
 
-### server_app.h — 구매 업체가 구현하는 유일한 핵심 인터페이스 (공개, ISP 계약)
+### server_app.h — 사용자가 구현하는 유일한 핵심 인터페이스 (공개, ISP 계약)
 - `IServerApp` (인터페이스) — 앱 로직 훅만 노출(OnMessage 필수, 나머지 선택). 저수준은 비노출(ISP).
   - `OnStart(server)` — 서버 기동 직후 1회 호출(선택 훅). (공개, virtual)
   - `OnConnect(session)` — 새 연결 수립 시 호출(선택 훅). (공개, virtual)
@@ -92,7 +113,7 @@ C++ 코어는 INetBackend/ITransport/IBackplane에 의존하고 각 구현을 �
 ### types.h — 공개 SDK의 핵심 값 타입(플랫폼 타입 비노출) (공개)
 - `SessionId` (별칭) — 64비트 세션 식별자(상위 24비트 NodeId, 하위 40비트 노드 로컬 시퀀스).
 - `ByteSpan` (별칭) — 앱에 송수신할 불변 바이트 묶음(`std::span<const std::byte>`).
-- `TransportType` (enum) — 지원 전송 프로토콜(Tcp/Kcp/Quic).
+- `TransportType`은 `Tcp`만 제공한다.
 - `SessionCloseReason` (enum) — 세션 종료 사유(Normal/PeerClosed/IdleTimeout/IoError/ProtocolError/ServerShutdown/Kicked).
 - `Status` (enum) — 공개 API 결과 코드(Ok/ConfigError/InvalidSession/BackpressureFull 등).
 - `Endpoint` (struct) — 원격 피어 주소의 추상 표현(ip 문자열 + port).
@@ -102,7 +123,7 @@ C++ 코어는 INetBackend/ITransport/IBackplane에 의존하고 각 구현을 �
 
 ---
 
-## src/capi/ (C ABI 구현)
+## Core/Engine/src/capi/ (C ABI 구현)
 
 ### helix_c.cpp — 공개 C++ SDK 위에 안정 C ABI를 구현(예외 차단) (C ABI 계약 구현)
 - `CallbackApp` (클래스, 익명 네임스페이스) — `helix_callbacks`를 `IServerApp`로 변환하는 어댑터(C 콜백 ↔ C++ 훅).
@@ -121,7 +142,7 @@ C++ 코어는 INetBackend/ITransport/IBackplane에 의존하고 각 구현을 �
 
 ---
 
-## src/cluster/ (scale-out 백플레인)
+## Core/Engine/src/cluster/ (scale-out 백플레인)
 
 ### BackplaneFactory.cpp — 설정에 따라 IBackplane 구현을 생성(DIP/OCP)
 - (전역 함수)
@@ -195,7 +216,7 @@ C++ 코어는 INetBackend/ITransport/IBackplane에 의존하고 각 구현을 �
 
 ---
 
-## src/config/ (설정)
+## Core/Engine/src/config/ (설정)
 
 ### EngineConfig.cpp — 파일 파싱 + 환경변수 오버라이드 + 검증 구현
 - (익명 네임스페이스 헬퍼)
@@ -216,28 +237,27 @@ C++ 코어는 INetBackend/ITransport/IBackplane에 의존하고 각 구현을 �
 
 ---
 
-## src/core/ (코어 러너)
+## Core/Engine/src/core/ (코어 러너)
 
 ### Server.cpp — 공개 helix::Server 구현(pimpl → ServerCore)
 - (익명 네임스페이스)
   - `ParseBackend(s)` — "iocp"/"iocp_rio"/"epoll" 문자열을 `IoBackendKind`로 파싱한다.
-  - `ParseTransport(s)` — "kcp"/"quic" 문자열을 `TransportType`로 파싱한다(그 외 Tcp).
-- `Server::Impl` (struct) — pimpl 실체(설정 경로/ServerCoreConfig/ServerCore/앱/설정오류 플래그).
+- `Server::Impl`은 검증한 설정과 코어, 앱을 보관한다.
   - `Server()` / `LoadConfig(configPath)` — 공통 생성자에서 ConfigLoader를 호출하고 로거 초기화와 ServerCoreConfig 매핑을 수행한다.
   - `Run(app)` — 설정 오류면 거부, 아니면 ServerCore를 만들어 Start→OnStart→Run→OnStop 한다.
   - `Stop()` — ServerCore에 Stop을 위임한다.
   - `FindSession/SessionCount/RouteToSession/PublishDataVersion/ClusterKvSet/ClusterKvGet(...)` — ServerCore에 각 동작을 위임한다.
 
-### ServerCore.cpp — 백엔드+Acceptor+SessionManager+워커+백플레인+전송을 묶는 엔진 러너  (크로스플랫폼)
+### ServerCore.cpp — TCP 연결과 입출력 워커 관리
 - `ServerCore` (클래스, 멤버 구현)
   - `~ServerCore()` — Stop 후 Run을 호출해 드레이닝/join/정리를 보장한다.
-  - `Start(app)` — Winsock 초기화 후 (선택)백플레인 연결, TCP면 백엔드/SessionManager/Acceptor/워커를 띄우고 KCP/QUIC면 ITransport를 Listen 한다.
+  - `Start(app)`은 네트워크 백엔드와 세션 관리자를 준비하고 연결 수락과 워커를 시작한다.
   - `HeartbeatLoop()` — heartbeatMs마다 백플레인 Heartbeat를 호출하는 전용 스레드 본체.
   - `WorkerLoop(index)` — 백엔드 Poll로 완료를 배치 회수해 Accept/Recv/Send를 해당 핸들러로 디스패치한다(TCP I/O 스레드).
-  - `Run()` — Stop 요청까지 블로킹 후 드레이닝(세션 0 대기)→워커 종료→백플레인/백엔드 정리한다(KCP는 전송 Stop 경로).
+  - `Run()`은 종료 요청을 기다린 뒤 세션과 워커를 정리한다.
   - `Stop()` — Acceptor 중단 + 세션 CloseAll + 워커 Wake로 graceful shutdown을 신호만 한다.
-  - `Find(id)` — txMode면 `_txSessions`에서, 아니면 SessionManager에서 세션을 조회한다.
-  - `SessionCount()` — 활성 세션 수를 모드에 맞게 돌려준다.
+  - `Find(id)`는 `SessionManager`에서 세션을 조회한다.
+  - `SessionCount()`는 활성 세션 수를 반환한다.
   - `BackendName()` — 활성 백엔드 이름을 돌려준다.
   - `RouteToSession(target, message)` — 로컬 우선 직접 송신, 아니면 백플레인으로 전달한다.
   - `PublishDataVersion(channel, version)` — 백플레인이 있으면 브로드캐스트, 없으면 로컬 앱에 직접 통지한다.
@@ -245,58 +265,33 @@ C++ 코어는 INetBackend/ITransport/IBackplane에 의존하고 각 구현을 �
   - `OnRouted(target, payload)` — (IBackplaneSink) 보유 세션에 Send 한다(없으면 드롭, at-most-once).
   - `OnDataVersion(channel, version)` — (IBackplaneSink) 앱 OnDataVersion을 호출한다.
   - `OnSessionOpened/OnSessionClosed(id)` — (ISessionObserver) 백플레인 디렉터리에 등록/해제한다.
-  - `OnAccepted(conn, remote)` — (ITransportSink) TransportSession을 만들어 등록하고 OnConnect를 호출한다.
-  - `OnData(conn, bytes)` — (ITransportSink) shared_ptr로 세션을 잡고 FrameReader로 디프레이밍해 OnMessage 한다.
-  - `OnClosed(conn, reason)` — (ITransportSink) 세션을 제거하고 MarkClosed 1회 시 OnDisconnect/디렉터리 해제 한다.
 
-### ServerCore.h — ServerCore 선언 + ServerCoreConfig(세 sink 인터페이스 구현)  (크로스플랫폼)
-- `ServerCoreConfig` (struct) — 코어 런타임 설정(bind/backend/transport/maxConnections/스레드/프레이밍/drain/cluster).
-- `ServerCore` (클래스) — TCP(INetBackend)·KCP/QUIC(ITransport) 경로를 동일 IServerApp으로 구동하며 `IBackplaneSink`+`ISessionObserver`+`ITransportSink`를 구현(코어는 세 추상화에만 의존).
+### ServerCore.h — TCP 코어와 서버 설정
+- `ServerCoreConfig`는 네트워크와 클러스터 설정을 보관한다.
+- `ServerCore`는 백플레인 메시지를 받고 세션 상태를 알리기 위해 `IBackplaneSink`와 `ISessionObserver`를 구현한다.
   - (멤버 선언) — 위 구현의 선언 + `WorkerLoop`/`HeartbeatLoop` private.
 
-### TransportSession.cpp — ITransport 기반 세션의 Send/Close 구현
-- `TransportSession` (클래스, 멤버 구현)
-  - `TransportSession(...)` — id/transport/conn/codec/remote/kind로 세션을 구성한다.
-  - `Send(message)` — 길이 헤더를 붙여 `ITransport::Send`로 전달한다(닫힘/과대 검사).
-  - `Close(reason)` — 전송에 연결 종료를 요청한다(OnClosed로 되돌아와 코어가 정리/OnDisconnect).
-
-### TransportSession.h — ITransport 위에서 공개 helix::Session 계약 구현(코어가 shared_ptr 소유)
-- `TransportSession` (클래스) — ConnId 기반 전송 위에 공개 Session을 구현(콜백은 직접 부르지 않음, SRP).
-  - `Id/Send/Close/Remote/Transport/SetUserData/GetUserData(...)` — 공개 helix::Session 계약 구현.
-  - `Conn()` — 전송 수준 ConnId를 돌려준다(ServerCore 전용).
-  - `Reader()` — 디프레이밍용 FrameReader 참조를 돌려준다(ServerCore 전용).
-  - `MarkClosed()` — 종료를 1회만 확정해 OnDisconnect 중복을 막는다(최초 true).
-
 ---
 
-## src/data/ (런타임 데이터)
+## Core/Engine/src/data/ (런타임 데이터)
 
 ### RuntimeData.h — 공개 SDK로 승격된 런타임 데이터 유틸의 재노출 셰임
-- (타입 없음) — 정식 정의 `include/helix/runtime_data.h`를 include 만 한다.
+- (타입 없음) — 정식 정의 `Core/Engine/include/helix/runtime_data.h`를 include 만 한다.
 
 ---
 
-## src/log/ (로깅)
+## Core/Engine/src/log/ (로깅)
 
-### Log.cpp — 레벨·스레드 안전·stdout/파일 로거 구현
-- (익명 네임스페이스) — 전역 mutex/설정/파일 스트림과 `LevelName`/`Timestamp` 헬퍼.
-  - `LevelName(l)` — 레벨을 "DEBUG/INFO/WARN/ERROR" 문자열로 변환한다.
-  - `Timestamp()` — 현재 시각을 "YYYY-MM-DDThh:mm:ss"로 만든다(플랫폼별 localtime).
-- (전역 함수)
-  - `ParseLevel(s)` — "debug/warn/error" 문자열을 `Level`로 파싱한다(기본 Info).
-  - `Init(cfg)` — 로거 설정을 저장하고 파일 싱크면 파일을 연다.
-  - `CurrentLevel()` — 현재 로그 레벨을 돌려준다(매크로의 선필터용).
-  - `Write(lvl, msg)` — 타임스탬프+레벨+메시지를 stdout/파일에 mutex 보호로 출력한다.
+### Log.h와 Log.cpp — 서버별 비동기 로그
 
-### Log.h — 로거 인터페이스 + HLOG 매크로(레벨 선필터)
-- `Level` (enum) — 로그 레벨(Debug/Info/Warn/Error).
-- `LogConfig` (struct) — 로거 설정(level/toStdout/toFile/file).
-  - `ParseLevel/Init/Write/CurrentLevel(...)` — 위 구현의 선언.
-- `HLOG`/`HLOG_DEBUG`/`HLOG_INFO`/`HLOG_WARN`/`HLOG_ERROR` (매크로) — 레벨을 선검사 후 통과 시에만 Write를 호출한다.
+- `CreateLogger`는 서버마다 `ILogger` 구현을 만들고 `ServerCore`가 네트워크와 백플레인에 전달한다.
+- `AsyncLogger::Write`는 로그 수준을 확인하고 시각과 메시지를 큐에 복사한다.
+- `WriteLoop`는 한 스레드에서 큐를 교체한 뒤 잠금 밖에서 출력한다. 종료할 때 남은 로그도 쓴다.
+- [설정과 큐가 찼을 때의 동작](CONFIGURATION.md)과 [로그 테스트](../Tests/Runtime/async_log_test.cpp)를 참고한다.
 
 ---
 
-## src/net/ (플랫폼 I/O 백엔드)
+## Core/Engine/src/net/ (플랫폼 I/O 백엔드)
 
 ### Acceptor.cpp — listen 소켓 생성 + AcceptEx/accept 루프 구현 [Windows/Linux]
 - `Acceptor` (클래스, 멤버 구현)
@@ -381,19 +376,19 @@ C++ 코어는 INetBackend/ITransport/IBackplane에 의존하고 각 구현을 �
 
 ---
 
-## src/proto/ (프레이밍)
+## Core/Engine/src/proto/ (프레이밍)
 
 ### Windows 하이브리드 및 비교 도구 (추가)
 
-- `src/net/WindowsRioBackend`: INetBackend 구현, IOCP와 RioDataPlane을 조립한다. listen/accept 소켓 모두 RIO flag로 생성한다. 명시적 RIO 초기화 실패는 폴백 없이 보고한다.
-- `src/net/RioDataPlane`: RIO 확장 탐지, RQ 레지스트리, CQ/IOCP 알림, 송수신 게시와 완료 회수. RQ/CQ의 동시 접근을 각각 직렬화한다.
-- `src/net/RioBuffer`: 컨텍스트별 VirtualAlloc/RIORegisterBuffer, 완료 회수 후 deregistration/free. 고정 등록 버퍼 staging copy를 사용한다.
+- `Core/Engine/src/net/WindowsRioBackend`: INetBackend 구현, IOCP와 RioDataPlane을 조립한다. listen/accept 소켓 모두 RIO flag로 생성한다. 명시적 RIO 초기화 실패는 폴백 없이 보고한다.
+- `Core/Engine/src/net/RioDataPlane`: RIO 확장 탐지, RQ 레지스트리, CQ/IOCP 알림, 송수신 게시와 완료 회수. RQ/CQ의 동시 접근을 각각 직렬화한다.
+- `Core/Engine/src/net/RioBuffer`: 컨텍스트별 VirtualAlloc/RIORegisterBuffer, 완료 회수 후 deregistration/free. 고정 등록 버퍼 staging copy를 사용한다.
 - `Acceptor.PendingCount`: 미완료 AcceptEx 수. Stop은 취소만 하며 컨텍스트 해제는 완료 배수 후 destructor다. 앱 콜백은 accept 락 밖이다.
 - `ServerCore.Run`: native Windows에서 세션/AcceptEx 취소를 모두 회수한 다음 workers/owners를 종료한다. drain budget 초과는 경고하며 Linux는 기존 경로를 유지한다.
-- `tests/windows_backend_test.cpp`: 실제 이름을 확인하는 IOCP/RIO 200KB echo와 진행 중 I/O 정상 종료. `tests/session_partial_test.cpp`: 부분 frame/순서, 재게시 실패, 단일 refcount/context 회수.
+- `Tests/Network/windows_backend_test.cpp`: 실제 이름을 확인하는 IOCP/RIO 200KB echo와 진행 중 I/O 정상 종료. `Tests/Network/session_partial_test.cpp`: 부분 frame/순서, 재게시 실패, 단일 refcount/context 회수.
 - `csharp/benchmarks/Helix.SerializationBenchmarks`: Engine/Mmo/Solution과 독립인 여섯 포맷 비교. codec 주입, source-generated JSON/MessagePack/MemoryPack, 공통 domain object, FlatBuffers bulk vector/array.
-- `cpp/benchmarks`: HELIX_BUILD_BENCHMARKS=ON 선택 target. 같은 domain 값과 .fbs로 Protobuf/FlatBuffers/Binary를 비교한다.
-- `tools/backend_benchmark.py`, `tools/serialization_report.py`: 실제 모드의 같은 Release 부하 비교와 raw 결과 기반 Markdown 보고서. 네트워크/프레임과 직렬화 microbench의 측정 범위를 분리한다.
+- `Tests/Benchmark`: HELIX_BUILD_BENCHMARKS=ON 선택 target. 같은 domain 값과 .fbs로 Protobuf/FlatBuffers/Binary를 비교한다.
+- `Tests/Tools/backend_benchmark.py`, `Tests/Tools/serialization_report.py`: 실제 모드의 같은 Release 부하 비교와 raw 결과 기반 Markdown 보고서. 네트워크/프레임과 직렬화 microbench의 측정 범위를 분리한다.
 
 ### FrameCodec.h — 길이 프리픽스 프레이밍(header-only, SRP: 프레이밍만)
 - `FrameCodec` (struct) — 프레이밍 설정(headerSize 2/4, 엔디안, maxMessageSize 가드).
@@ -404,7 +399,7 @@ C++ 코어는 INetBackend/ITransport/IBackplane에 의존하고 각 구현을 �
 
 ---
 
-## src/session/ (세션 수명)
+## Core/Engine/src/session/ (세션 수명)
 
 ### ISessionObserver.h — 세션 수명 옵저버(디렉터리 등록/해제 알림, ISP/DIP)
 - `ISessionObserver` (인터페이스) — SessionManager 수명 이벤트를 작은 인터페이스로 알린다(scale-out 결합 분리, ServerCore가 구현).
@@ -445,74 +440,30 @@ C++ 코어는 INetBackend/ITransport/IBackplane에 의존하고 각 구현을 �
 
 ---
 
-## src/transport/ (전송 계층)
+## C++ 빌드와 테스트
 
-### ITransport.h — 전송 계층 추상화(TCP/KCP/QUIC 교체) (추상화 #2 계약)
-- 계약/역할: 동일 IServerApp이 전송과 무관하게 동작하도록 ConnId 기반 콜백으로 통일한다. KCP가 자체 UDP 소켓을 관리한다. 프레이밍은 코어가 담당.
-- `ConnId` (별칭) — 전송 수준 연결 식별자(SessionId 매핑 전 단계).
-- `ITransportSink` (인터페이스) — 전송→코어 방향 콜백 계약(ServerCore가 구현).
-  - `OnAccepted(conn, remote)` — 새 연결 수립을 알린다. (순수가상)
-  - `OnData(conn, bytes)` — 프레이밍 이전 raw 바이트를 올린다(누적/프레이밍은 코어). (순수가상)
-  - `OnClosed(conn, reason)` — 연결 종료를 알린다. (순수가상)
-- `TransportConfig` (struct) — 전송 초기화 설정(bind/backlog/maxConnections).
-- `ITransport` (인터페이스) — 전송 동작 계약.
-  - `Init(cfg, sink, backend)` — 전송을 초기화한다(KCP는 backend를 사용하지 않음). (순수가상)
-  - `Listen()` / `Stop()` — 수신을 시작/중단한다. (순수가상)
-  - `Send(conn, bytes)` — 전송 큐로 바이트를 송신한다. (순수가상)
-  - `Close(conn, reason)` — 연결을 닫는다. (순수가상)
-  - `Kind()` — 전송 종류를 돌려준다. (순수가상)
-- (전역 함수)
-  - `CreateTransport(kind)` — 설정 종류에 맞는 ITransport 구현을 생성한다.
-
-### TransportFactory.cpp — TransportType에 따라 ITransport 구현 생성(DIP/OCP)
-- (전역 함수)
-  - `CreateTransport(kind)` — KCP가 빌드된 경우에만 `KcpTransport`를 생성한다. TCP와 미지원 전송은 nullptr를 반환한다.
-
-### kcp/KcpTransport.cpp — ikcp.c 임베드 위 서버측 디먹스 ITransport 구현(저지연 신뢰 UDP)  (크로스플랫폼)
-- `KcpConn` (struct) — 전송 연결 1개(ikcpcb + 원격 주소 + output용 소켓 핸들 + lastRecvMs).
-- (익명 네임스페이스)
-  - `KcpOutput(buf, len, kcp, user)` — ikcp output 콜백: 한 datagram을 원격으로 sendto 한다.
-  - `EndpointOf(sa)` — sockaddr_storage를 Endpoint(ip/port)로 변환한다.
-  - `NowTickMs()` — steady_clock 기준 밀리초 틱을 돌려준다.
-- `KcpTransport` (클래스, 멤버 구현)
-  - `KcpTransport()` / `~KcpTransport()` — 소켓을 무효 초기화 / 소멸 시 Stop 한다.
-  - `NowMs()` — 시작 기준점 대비 경과 밀리초를 돌려준다(ikcp_update 인자).
-  - `Init(cfg, sink, backend)` — UDP 소켓을 bind 하고 수신 버퍼/타임아웃을 건다(backend 무시).
-  - `Listen()` — recv/update 스레드를 띄운다.
-  - `Stop()` — 소켓을 닫아 스레드를 깨우고 join 후 모든 ikcpcb를 해제한다.
-  - `RecvLoop()` — recvfrom으로 datagram을 받아 주소로 연결을 구분(새 주소=새 연결), ikcp_input→ikcp_recv로 조립해 OnAccepted/OnData를 락 밖에서 올린다.
-  - `UpdateLoop()` — 10ms마다 전 연결 ikcp_update를 돌리고 idle 타임아웃 연결을 정리해 OnClosed 한다.
-  - `Send(conn, bytes)` — ikcp_send 후 ikcp_flush로 즉시 송신한다(ikcp 접근 직렬화).
-  - `Close(conn, reason)` — 연결을 제거하고 ikcpcb를 해제한 뒤 OnClosed 한다.
-
-### kcp/KcpTransport.h — KcpTransport 선언(자체 UDP I/O, 프레이밍은 코어 담당)  (크로스플랫폼)
-- `KcpConn` (struct, 전방 선언) — ikcpcb + sockaddr 보관(.cpp 정의).
-- `KcpTransport` (클래스) — ikcp 임베드 기반 ITransport 구현(전용 UDP 소켓 + recv/update 스레드, INetBackend와 병렬 배치).
-  - (멤버 선언) — 위 구현의 선언 + 연결 맵/주소→ConnId 맵/ikcp 직렬화 mutex.
-
-## cpp/ — C++ 독립 프로젝트
-
-### CMakeLists.txt / Helix.Engine/CMakeLists.txt
-- C++ 엔진·MMO·샘플·CTest를 구성한다. 루트 CMake는 기존 프리셋 진입점으로 cpp를 호출한다.
+### Core/CMakeLists.txt / cmake/HelixBuild.cmake
+- Core 단독 빌드는 엔진만 구성한다. 루트와 cpp 진입점은 HelixBuild.cmake에서 선택 모듈과 테스트 옵션을 공유한다.
 - `Setup.cmd` / `cmake/dependencies/CMakeLists.txt` — Windows 외부 라이브러리와 도구를 별도로 빌드하고 개발용 SDK 및 예제를 구성한다.
 - `cmake/HelixIdeFolders.cmake` — 생성 솔루션의 폴더를 분류하고 선택된 라이브러리만 여는 `Helix.slnf`를 생성한다. 샘플과 테스트는 `windows-x64-full`에서 켠다.
+- [Tests/HelixTests.slnf](../Tests/HelixTests.slnf)는 Setup.cmd 실행 후 여는 공용 테스트 솔루션 필터다. [Tests/CMakeLists.txt](../Tests/CMakeLists.txt)는 설치된 SDK를 링크하고 build/Tests 아래에 솔루션과 현재 구성의 전체 필터를 생성한다. 네트워크, Meadow, 작업 스케줄러, 월드, 직렬화 테스트를 포함한다.
 - `GameServer/CMakeLists.txt` / `main.cpp` — 설치 SDK만 참조하는 독립 echo 예제와 앱 전용 `GameServer.slnf`를 제공한다.
-- HELIX_BUILD_CAPI가 ON일 때만 C ABI 공유 라이브러리를 생성한다. public include는 include/이며 src/와 KCP include는 PRIVATE다.
+- `HELIX_BUILD_CAPI=ON`이면 C ABI 공유 라이브러리를 빌드한다.
 
-### Helix.Mmo/include/helix/mmo/types.h
+### Tests/MMO/include/helix/mmo/types.h
 - EntityState / Position / MoveRequest / AttackRequest — 월드 값 타입과 입력을 정의한다.
 - MovementContext / CombatContext — 읽기 전용 엔티티 뷰와 정책 입력을 전달한다.
 - WorldLimits / TickResult / WorldSnapshot — 실행 한도·명령 결과·불변 게시 데이터를 정의한다.
 
-### Helix.Mmo/include/helix/mmo/{movement_policy,combat_rules,visibility_policy}.h
+### Tests/MMO/include/helix/mmo/{movement_policy,combat_rules,visibility_policy}.h
 - IMovementPolicy.Resolve(context) — 위치 또는 거부를 계산한다.
 - ICombatRules.Resolve(context) — 비음수 피해량 또는 거부를 계산한다.
 - IVisibilityPolicy.Select(observer, entities) — 불변 뷰에서 가시 ID를 선택한다(동시 조회 계약).
 
-### Helix.Mmo/include/helix/mmo/delegate_policies.h
+### Tests/MMO/include/helix/mmo/delegate_policies.h
 - DelegateMovementPolicy / DelegateCombatRules / DelegateVisibilityPolicy — 각 인터페이스에 함수 객체를 연결한다.
 
-### Helix.Mmo/src/WorldInstance.cpp
+### Tests/MMO/src/WorldInstance.cpp
 - WorldInstance — 인스턴스별 엔티티 상태와 주입된 정책을 소유한다.
   - QueueAdd/QueueRemove/QueueMove/QueueAttack(...) — 바운드 큐에 값 명령을 넣는다.
   - ReplaceMovement/ReplaceCombat/ReplaceVisibility(...) — 다음 tick의 pending 구현을 교체한다.
@@ -520,26 +471,48 @@ C++ 코어는 INetBackend/ITransport/IBackplane에 의존하고 각 구현을 �
   - Snapshot()/Find(id) — 완료 tick의 불변 데이터를 조회한다(Find는 정렬 벡터 lower_bound).
   - VisibleTo(observer) — 같은 게시 객체의 AOI와 데이터로 조회하고 유효 ID를 정규화한다.
 
+### C++ 워커 큐 (2026-12-29)
+
+- [IWorkerQueue](../Core/Engine/include/helix/worker_queue.h)는 앱이 필요할 때 생성한다. 네트워크 워커와 독립적으로 실행한다.
+- [WorkerQueue.cpp](../Core/Engine/src/core/WorkerQueue.cpp)의 `Enqueue`는 실행 가능한 작업을 공용 큐에 넣는다. 같은 키가 사용 중이면 키별 큐에서 기다린다. `Finish`가 그 키의 다음 작업 하나를 공용 큐로 옮긴다.
+- [LoadGold 예제](../Tests/Tasks/handlers.cpp)와 [워커 큐 테스트](../Tests/Tasks/worker_queue_test.cpp)를 참고한다.
+
+### Helix.Tasks C++ 핸들러 스케줄러 (2026-12-28)
+
+- [Meadow 서버 시작](../Tests/MMO/samples/server.cpp)은 main에서 CreateWorldApp과 CreateMeadowApp을 거친다. OnMessage가 변경 요청을 큐에 넣고 TickLoop에서 TickMeadow를 통해 Driver::Tick을 호출한다.
+- [리플레이와 모델 검증](../Tests/MMO/samples/meadow_benchmark.cpp)은 --check로 Check를 실행한다. RunBenchmark는 시나리오별로 RunScenario를 호출한다.
+- Meadow 혼합 게임 로직에서 `MeadowMock.cpp`의 입력 생성, 자원 목록과 게임 규칙을 확인한다. `meadow_mock_test.cpp`가 순차 실행과 자원별 실행을 대조한다.
+- Meadow 엔티티 의존성 — `Meadow.cpp`의 `SubmitEntityJobs`가 각 이동과 공격의 키를 `Helix.Tasks`에 전달한다. `Tests/Tools/meadow_resource_report.py`가 네 모델과 세 부하의 TCP 실행 결과를 검증한다.
+- Meadow 경합 측정 — `Tests/Tools/meadow_tcp.mjs`의 `raid`, `probe`, `probe-pairs` 결과를 `Tests/Tools/meadow_contention.py`에서 검증한다. `Meadow.cpp`의 `Acquire`가 선택형 엔티티 락 계측을 담당한다.
+- Meadow TCP 실측 — `Tests/Tools/meadow_tcp.mjs`와 `Tests/Tools/meadow_tcp_wire.mjs`가 `server.cpp`의 로컬 `--arena-stats` 한 월드에 접속한다. `Meadow.cpp`의 `Partition`, `HitBlockFor`, `HitKeys`가 ID별 잠금과 공간 소유권을 구분한다.
+- Meadow 서버 AI — `Tests/MMO/samples/MeadowAI.h`의 판단 결과를 `Meadow.cpp`에서 병합한다. `MeadowWire.cpp`와 `protos/helix_meadow.proto`가 Burst, Recover, Radar를 담당한다.
+- Meadow 비교 — `Tests/MMO/samples/Meadow.cpp`의 `Driver::Tick`을 `server.cpp`와 `meadow_benchmark.cpp`가 공유한다. `Tests/Tools/meadow_network.py`는 TCP 관찰, `Tests/Tools/meadow_report.py`는 회차별 집계를 담당한다.
+
+- [공개 API](../Modules/Tasks/include/helix/tasks/scheduler.h) — `IScheduler::TrySubmit`마다 Inline, Room, Parallel, Serial, Exclusive 중 하나를 선택한다.
+- [Scheduler.cpp](../Modules/Tasks/src/Scheduler.cpp) — Serial과 Exclusive가 `Resource{kind, id, scope}`별 마지막 작업을 공유한다. Taskflow로 선행 작업을 연결하고 완료 시 해당 키의 마지막 작업이면 제거한다.
+- [RoomThread.h](../Modules/Tasks/src/RoomThread.h) — 룸 ID를 고정 스레드의 FIFO로 분배한다. 자원 키 순서와 독립적이다.
+- `HELIX_BUILD_TASKS=ON`으로 설치 타깃 `helix::tasks`를 추가한다. [설정과 동작](TASKS.md) · [핸들러 예제](../Tests/Tasks/handlers.cpp) · [스케줄러 테스트](../Tests/Tasks/scheduler_test.cpp)
+
 ### Helix.Mmo C++ 선택 병렬 월드 (2026-11-03)
 
-- `include/helix/mmo/parallel_world.h`, `src/ParallelWorld.cpp`: ParallelWorldInstance — 바운드 명령/정책을 tick 경계에서 포착하고 lifecycle → 병렬 이동 → 공간 인덱스/피격 계획 → 병렬 판정 → 대상별 병렬 HP 반영 → 원자 게시를 조정한다. legacy WorldInstance의 명령 순차 의미와 구분한다.
-- `include/helix/mmo/world_executor.h`, `src/WorldExecutor.cpp`: IWorldExecutor/WorldTask — 선행 작업 ID를 갖는 DAG 실행과 전체 join 계약. 순차 adapter와 Taskflow 4.1.0 adapter는 같은 그래프를 실행한다. 공용 executor를 여러 월드에 주입하며 공개 헤더에 Taskflow 타입을 노출하지 않는다.
-- `src/SpatialIndex.h`: SpatialIndex — int32 XZ 셀 색인과 XYZ 거리 후보 질의. 초대형 질의는 전수 검사로 전환한다. 게시 index는 불변이며 VisibleTo의 정책과 동일 snapshot을 사용한다.
-- `samples/server.cpp`: WorldApp<TWorld> — 조립 시 기존/병렬 월드를 선택하고 같은 codec/네트워크 경로를 사용한다. 두 월드는 같은 pool을 공유한다. ticker는 여전히 두 월드를 순서대로 호출한다.
-- `samples/parallel_benchmark.cpp`, `tools/parallel_world_benchmark.py`: 동일 단계의 inline/Taskflow worker 1/2/4/8 분산·밀집·보스 집중 공격 비교. tick 지연과 별도 AOI 질의·결과 hash를 기록한다.
-- `tests/parallel_world_test.cpp`, `tools/verify_parallel_world.py`: 도메인 동시 실행·독립 거리 oracle·설정/실패·실제 C++ Protobuf 서버의 두 실행 모드 검증. C# 빌드 의존 없음.
-- `cmake/HelixTaskflow.cmake`, `HELIX_BUILD_PARALLEL_MMO=ON`: 고정 upstream commit 복원. 설치 타깃 `helix::mmo_parallel`, 원 라이선스 포함. 기본 OFF.
+- `Tests/MMO/include/helix/mmo/parallel_world.h`, `Tests/MMO/src/ParallelWorld.cpp`: ParallelWorldInstance — 바운드 명령/정책을 tick 경계에서 포착하고 lifecycle → 병렬 이동 → 공간 인덱스/피격 계획 → 병렬 판정 → 대상별 병렬 HP 반영 → 원자 게시를 조정한다. legacy WorldInstance의 명령 순차 의미와 구분한다.
+- `Tests/MMO/include/helix/mmo/world_executor.h`, `Tests/MMO/src/WorldExecutor.cpp`: IWorldExecutor/WorldTask — 선행 작업 ID를 갖는 DAG 실행과 전체 join 계약. 순차 adapter와 Taskflow 4.1.0 adapter는 같은 그래프를 실행한다. 공용 executor를 여러 월드에 주입하며 공개 헤더에 Taskflow 타입을 노출하지 않는다.
+- `Tests/MMO/src/SpatialIndex.h`: SpatialIndex — int32 XZ 셀 색인과 XYZ 거리 후보 질의. 초대형 질의는 전수 검사로 전환한다. 게시 index는 불변이며 VisibleTo의 정책과 동일 snapshot을 사용한다.
+- `Tests/MMO/samples/server.cpp`: WorldApp<TWorld> — 조립 시 기존/병렬 월드를 선택하고 같은 codec/네트워크 경로를 사용한다. 두 월드는 같은 pool을 공유한다. ticker는 여전히 두 월드를 순서대로 호출한다.
+- `Tests/MMO/samples/parallel_benchmark.cpp`, `Tests/Tools/parallel_world_benchmark.py`: 동일 단계의 inline/Taskflow worker 1/2/4/8 분산·밀집·보스 집중 공격 비교. tick 지연과 별도 AOI 질의·결과 hash를 기록한다.
+- `Tests/MMO/tests/parallel_world_test.cpp`, `Tests/Tools/verify_parallel_world.py`: 도메인 동시 실행·독립 거리 oracle·설정/실패·실제 C++ Protobuf 서버의 두 실행 모드 검증. C# 빌드 의존 없음.
+- `cmake/HelixTaskflow.cmake`, `HELIX_BUILD_PARALLEL_MMO=ON`: 고정 upstream commit 복원. 테스트 타깃 `helix_mmo_parallel`. 기본 OFF.
 - `docs/PARALLEL_MMO.md`: 단계별 게임 의미, 정책 계약, 지원 한계, 조사한 라이브러리와 재현 명령.
 
-### Helix.Mmo/samples/{main,server}.cpp
+### Tests/MMO/samples/{main,server}.cpp
 - main — 델리게이트 교체와 인스턴스 격리를 시연한다.
 - WorldApp — 네트워크 콜백을 월드 명령으로 변환하고 별도 tick에서 필드/투기장을 실행한다.
 
-## include/helix/engine_config.h / src/config/
+## Core/Engine/include/helix/engine_config.h / Core/Engine/src/config/
 
-- EngineConfig — 네트워크·프레이밍·클러스터 및 mmo 실행 한도를 외부 설정 값으로 정의한다.
-- ConfigLoader.Load(path) — 파일/env를 적용하고 MMO 양수/정수 한도를 검증한다.
-- src/config/EngineConfig.h — 공개 설정 선언을 재노출하는 forwarding shim이다.
+- EngineConfig는 네트워크, 로그, 종료와 클러스터 설정을 보관한다.
+- ConfigLoader는 파일과 환경변수를 적용한다. `Tests/Config/TestConfig.cpp`에서 테스트용 설정을 해석하고 검증한다.
+- Core/Engine/src/config/EngineConfig.h — 공개 설정 선언을 재노출하는 forwarding shim이다.
 
 ## csharp/ — 순수 관리 엔진과 독립 솔루션
 
@@ -580,7 +553,7 @@ C++ 코어는 INetBackend/ITransport/IBackplane에 의존하고 각 구현을 �
 - Helix.WorldServer — 네이티브 MMO 샘플과 같은 공통 Protobuf 메시지로 독립 월드를 실행한다.
 - Helix.Tests — 기능 교체/격리/tick/불변 뷰/한도, TCP 프레이밍·종료·설정·외부 전송 주입을 검증한다.
 
-## tools/ — 공통 실행 검증
+## Tests/Tools/ — 공통 실행 검증
 
 - world_bot.py — 이동·필드 공격 거부·투기장 피해·인스턴스별 AOI를 프레임 프로토콜로 대조한다.
 - verify_engines.py — 관리 테스트와 두 엔진의 echo/churn/MMO 샘플을 작업별 localhost 프로세스로 검증한다.
@@ -588,20 +561,20 @@ C++ 코어는 INetBackend/ITransport/IBackplane에 의존하고 각 구현을 �
 
 ## 교체 직렬화 — 2026-10-12
 
-- `cpp/Helix.Protocol/include/helix/protocol/messages.h`, `csharp/Helix.Protocol/Messages.cs`: 포맷 독립 메시지와 공통 의미 검증. 생성 타입과 Engine/Mmo에 의존하지 않음.
+- `Modules/Protocol/include/helix/protocol/messages.h`, `csharp/Helix.Protocol/Messages.cs`: 포맷 독립 메시지와 공통 의미 검증. 생성 타입과 Engine/Mmo에 의존하지 않음.
 - `serializer.h` / `IPacketSerializer.cs`: IClientPacketSerializer/IServerPacketSerializer의 역할별 bytes ↔ DTO 계약. adapter는 양쪽 역할 IPacketSerializer, WorldApp은 서버 역할만 주입. `SerializerRegistry`는 조립 시 factory 등록/지원 검사, `WireSerializer`는 raw Protobuf 호환 및 선택 포맷 header 검사.
 - `ProtobufSerializer.cpp` / `.cs`: 기존 `.proto` mapping. legacy Codec/PacketCodec·생성 타입 API는 보존.
-- `cpp/Helix.Protocol.FlatBuffers`, `csharp/Helix.Protocol.FlatBuffers`: 선택 adapter, 운영 정본 `protos/helix_mmo.fbs`, 두 언어 verifier 뒤 소유 DTO 복원. 공개 C++ 헤더에 Google/플랫폼 타입 없음.
-- `cmake/HelixFlatBuffers.cmake`: runtime/compiler 25.2.10 source 핀과 compiler 경로/자동 빌드. `tools/generate_serialization_schema.ps1`는 관리 Generated만 재생성.
+- `Tests/Protocol/FlatBuffers`, `csharp/Helix.Protocol.FlatBuffers`: 선택 adapter, 운영 정본 `protos/helix_mmo.fbs`, 두 언어 verifier 뒤 소유 DTO 복원. 공개 C++ 헤더에 Google/플랫폼 타입 없음.
+- `cmake/HelixFlatBuffers.cmake`: runtime/compiler 25.2.10 source 핀과 compiler 경로/자동 빌드. `Tests/Tools/generate_serialization_schema.ps1`는 관리 Generated만 재생성.
 - `csharp/Helix.Protocol.MemoryPack`: C# 전용 VersionTolerant DTO, 영구 order, field-length/array-count 사전 검사와 bounded formatter. 공통 DTO에 MemoryPack attribute를 넣지 않음.
-- WorldServer 조립 지점이 registry로 codec을 선택해 WorldApp에 주입. EngineConfig `[protocol] serializer`는 이름만 저장하고 core는 codec을 생성하지 않음. 기존 MMO 규칙/네트워크 수명은 유지.
-- `serializer_test.cpp`, `SerializerTests.cs`, `SerializedWorldClient.cs`, `tools/verify_engines.py`: 교차 fixtures + 실제 5개 서버/codec 조합 + 기존 Python Protobuf 경로. 세션 중 자동 협상은 없음.
-- 관리 NuGet 0.4.0은 선택 두 패키지를 추가. C++ install은 `helix::protocol_flatbuffers`를 export. [wire 계약](SERIALIZATION.md).
+- WorldServer 조립 지점이 registry로 codec을 선택해 WorldApp에 주입. C++ TestConfig와 C# EngineConfig의 `[protocol] serializer`는 이름만 저장하고 core는 codec을 생성하지 않음. 기존 MMO 규칙/네트워크 수명은 유지.
+- `serializer_test.cpp`, `SerializerTests.cs`, `SerializedWorldClient.cs`, `Tests/Tools/verify_engines.py`: 교차 fixtures + 실제 5개 서버/codec 조합 + 기존 Python Protobuf 경로. 세션 중 자동 협상은 없음.
+- 관리 NuGet 0.4.0은 선택 두 패키지를 추가. C++ 테스트에서 `helix::protocol_flatbuffers`를 사용한다. [wire 계약](SERIALIZATION.md).
 
 
 ## 실제 codec 측정 — 2026-10-12
 
 - `csharp/benchmarks/Helix.WireBenchmarks`: 운영 registry/serializer 호출, DTO/입력 setup 및 round-trip, 메모리 내 TCP prefix wrapper, BDN EncodeFramed/DecodeValidated·MemoryDiagnoser. 정상 solution/패키지와 독립.
-- `cpp/benchmarks/wire_serialization.cpp`: 같은 message 값과 실제 adapter + src/proto FrameCodec 헤더, 시간은 hook 없는 executable. `CountNew.cpp`는 별도 allocation probe만 링크하며 new 요청 bytes/calls를 집계.
-- `tools/wire_native_benchmark.py`: 3회 순차 실행/포맷 순서 교대 및 타이밍·할당 CSV/metadata JSON 보존. `tools/wire_benchmark_report.py`: 54개 C# 조건/36개 native 조건·할당 안정성 검사 후 실제 수치·tradeoff 보고서 생성.
+- `Tests/Benchmark/wire_serialization.cpp`: 같은 message 값과 실제 adapter + src/proto FrameCodec 헤더, 시간은 hook 없는 executable. `CountNew.cpp`는 별도 allocation probe만 링크하며 new 요청 bytes/calls를 집계.
+- `Tests/Tools/wire_native_benchmark.py`: 3회 순차 실행/포맷 순서 교대 및 타이밍·할당 CSV/metadata JSON 보존. `Tests/Tools/wire_benchmark_report.py`: 54개 C# 조건/36개 native 조건·할당 안정성 검사 후 실제 수치·tradeoff 보고서 생성.
 - 이 경로는 이전 bare-state benchmark와 별개다. [성능 측정 가이드](BENCHMARKS.md)의 재현 명령으로 `out/wire-report.md`에 생성하며 Git에는 포함하지 않는다. socket/프레임 수신 버퍼·tick은 제외하며 서로 다른 언어의 allocation 지표를 합치지 않는다.

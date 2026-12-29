@@ -1,6 +1,6 @@
 # 설정 레퍼런스
 
-> 갱신: 2026-12-28. 범용 엔진의 연결·버퍼·프레이밍·로그 설정과 선택 모듈의 설정을 설명한다. 현재 지원 범위는 [README](../README.md)를 따른다. C#에는 platform backend 설정이 적용되지 않으며 KCP/cluster와 C++ 병렬 실행 설정은 미지원이다.
+> 갱신: 2026-12-28. 범용 엔진의 연결·버퍼·프레이밍·로그 설정과 선택 모듈의 설정을 설명한다. 현재 지원 범위는 [README](../README.md)를 따른다. C#에는 platform backend 설정이 적용되지 않으며 cluster와 C++ 병렬 실행 설정은 미지원이다.
 
 Helix는 **코드 밖 설정**을 원칙으로 한다. 레이어링(12-factor):
 
@@ -8,7 +8,9 @@ Helix는 **코드 밖 설정**을 원칙으로 한다. 레이어링(12-factor):
 코드 기본값  →  TOML 파일  →  환경변수 오버라이드
 ```
 
-- C++ `helix::Server` 기본 생성자가 실행 파일 옆의 `config/helix_setup.toml`을 자동으로 읽는다. 파일을 열 수 없거나 검증에 실패하면 `Run()`은 `Status::ConfigError`를 반환한다. 원본은 [GameServer/config/helix_setup.toml](../GameServer/config/helix_setup.toml)이다.
+- C++ `helix::Server` 기본 생성자가 실행 파일 옆의 `config/helix_setup.toml`을 자동으로 읽는다. 파일을 열 수 없거나 검증에 실패하면 `Run()`은 `Status::ConfigError`를 반환한다. GameServer 원본은 [GameServer/config/helix_setup.toml](../GameServer/config/helix_setup.toml)이다. HelixTests의 월드 서버는 [meadow-tcp.toml](../Tests/Config/meadow-tcp.toml), 일반 C++ 샘플 빌드는 [helix.toml](../config/helix.toml)을 같은 이름으로 배치한다.
+- `Server::GetConfig()`는 서버 생성 시 검증한 설정을 반환한다. 호출할 때 파일과 환경변수를 다시 읽지 않는다. 반환값은 서버가 소유하는 읽기 전용 포인터이며 설정 오류 시 `nullptr`다. 서버가 파괴되거나 다른 서버로 교체된 뒤에는 이전 포인터를 사용하지 않는다.
+- C++ 코어는 네트워크, 로그, 종료와 클러스터 설정을 검증한다. MMO, Meadow, 작업 스케줄러, DB, 서비스와 직렬화 설정은 [테스트 설정](../Tests/Config/TestConfig.h)으로 옮겼다. 이전에 해당 필드를 읽던 C++ 앱은 자체 설정 타입을 사용한다. `EngineConfig::Value`는 호출 시 환경변수를 먼저 조회한 뒤 이미 읽은 파일의 값과 기본값을 차례로 확인한다.
 - 기존 `Server::LoadConfig("config/helix.toml")`은 지정한 경로를 사용한다. 상대 경로는 작업 디렉터리 기준이며, 파일이 없으면 기본값과 환경변수를 사용한다.
 - 환경변수 규칙: **`HELIX_<SECTION>__<KEY>`** (대문자, 구분자는 언더스코어 **2개**).
   - 예: `HELIX_NETWORK__PORT=6000`, `HELIX_LOGGING__LEVEL=debug`, `HELIX_CLUSTER__ENABLED=true`
@@ -25,18 +27,14 @@ bool 표기: `true/false`, `1/0`, `yes/no`, `on/off` 모두 허용.
 |---|---|---|
 | `ip` | `"0.0.0.0"` | 바인드 주소 |
 | `port` | `5000` | 바인드 포트 (1..65535) |
-| `transport` | `"tcp"` | `tcp` \| `kcp` \| `quic`(예정). 전송 계층 선택 |
+| `transport` | `"tcp"` | TCP 전송 |
 | `backend` | `"auto"` | `auto` \| `iocp` \| `iocp_rio` \| `epoll`. **C++ TCP 전용**, Windows IOCP/RIO·Linux epoll |
 | `max_connections` | `10000` | 최대 동시 연결 |
 | `backlog` | `128` | listen 백로그 (TCP) |
 | `io_threads` | `0` | I/O 워커 스레드 수, `0`=CPU 코어 수 (TCP) |
 | `concurrent_accepts` | `16` | 사전 게시 AcceptEx 수 (TCP) |
 
-**transport 선택**
-
-- `tcp` — 기본. C++ `INetBackend`(Windows IOCP/RIO·Linux epoll) 또는 C# async TCP.
-- `kcp` — C++ 신뢰 UDP. [KCP를 포함해 빌드](USAGE.md#c-kcp와-redis)해야 한다. 기본 빌드에서 선택하면 `Run()`은 `Status::ConfigError`를 반환한다. `backend`/`io_threads` 등 TCP 전용 키는 무시되고 KCP가 자체 UDP I/O를 돌린다.
-- `quic` — 예정(미구현). 지정 시 기동 실패.
+C++은 `network.transport`가 `tcp`일 때만 시작한다. 다른 값을 지정하면 `Status::ConfigError`를 반환한다.
 
 **backend(`auto`) 동작** — Windows auto/iocp는 일반 IOCP, Linux auto는 epoll이다. iocp_rio는 IOCP AcceptEx + 실제 RIO 송수신이며 초기화 실패를 기동 실패로 보고한다. C#은 자체 async TCP 경로라 RIO를 사용하지 않는다.
 
@@ -51,7 +49,7 @@ bool 표기: `true/false`, `1/0`, `yes/no`, `on/off` 모두 허용.
 
 ## `[protocol]`
 
-`serializer="protobuf"`가 기본이며 `HELIX_PROTOCOL__SERIALIZER`로 덮어쓴다. C++/C# 공통 `flatbuffers`, C# 전용 `memorypack`을 선택할 수 있다. 이름은 EngineConfig에 저장하고 지원 여부는 앱의 SerializerRegistry에서 검사한다. 기동 시 고정하며 미등록 이름은 기동 실패다. Engine 바이트 framing과 별개이고 [wire/호환 규칙](SERIALIZATION.md)을 따른다.
+`serializer="protobuf"`가 기본이며 `HELIX_PROTOCOL__SERIALIZER`로 덮어쓴다. C++/C# 공통 `flatbuffers`, C# 전용 `memorypack`을 선택할 수 있다. 이름은 C++ TestConfig와 C# EngineConfig에 저장하고 지원 여부는 앱의 SerializerRegistry에서 검사한다. 기동 시 고정하며 미등록 이름은 기동 실패다. Engine 바이트 framing과 별개이고 [wire/호환 규칙](SERIALIZATION.md)을 따른다.
 
 ## `[buffers]`
 
@@ -62,7 +60,7 @@ bool 표기: `true/false`, `1/0`, `yes/no`, `on/off` 모두 허용.
 
 ## `[framing]`
 
-TCP/KCP 모두 **길이 프리픽스 프레이밍**으로 메시지 경계를 만든다.
+TCP는 **길이 프리픽스 프레이밍**으로 메시지 경계를 만든다.
 
 | 키 | 기본값 | 설명 |
 |---|---|---|
@@ -70,7 +68,7 @@ TCP/KCP 모두 **길이 프리픽스 프레이밍**으로 메시지 경계를 �
 | `big_endian` | `true` | 헤더 바이트 순서(네트워크 = big-endian) |
 | `max_message_size` | `1048576` | 최대 메시지 바이트(과대/손상 패킷 가드). 초과 시 `ProtocolError`로 연결 종료 |
 
-> 검증 봇(`tools/echo_bot.py`)은 기본 4바이트 big-endian과 일치. 다르게 설정하면 `--header-size 2` / `--little`로 맞출 것.
+> 검증 봇(`Tests/Tools/echo_bot.py`)은 기본 4바이트 big-endian과 일치. 다르게 설정하면 `--header-size 2` / `--little`로 맞출 것.
 
 ## `[logging]`
 
@@ -79,6 +77,18 @@ TCP/KCP 모두 **길이 프리픽스 프레이밍**으로 메시지 경계를 �
 | `level` | `"info"` | `debug` \| `info` \| `warn` \| `error` |
 | `sink` | `"stdout"` | `stdout` \| `file` \| `both` (컨테이너는 `stdout` 권장) |
 | `file` | `"helix.log"` | `sink`에 file 포함 시 로그 경로 |
+| `max_pending` | `4096` | C++ 로그 큐의 대기 한도. 환경변수는 `HELIX_LOGGING__MAX_PENDING` |
+
+C++ 서버마다 워커 한 개가 로그를 모아 출력한다. 대기 큐가 차면 Debug와 Info는 생략하고 누락 개수를 기록한다. Warn과 Error는 호출 스레드가 표준 오류에 직접 쓴다. 중요한 거래 내역은 별도로 저장한다.
+
+## `[db]` (C++)
+
+| 키 | 기본값 | 환경변수 | 설명 |
+|---|---:|---|---|
+| `worker_threads` | 2 | `HELIX_DB__WORKER_THREADS` | 전용 워커 수 |
+| `max_pending` | 1024 | `HELIX_DB__MAX_PENDING` | 대기 중이거나 실행 중인 작업의 합계 한도 |
+
+세 항목 모두 양수다. 앱이 [워커 큐](TASKS.md)를 생성할 때 DB 설정을 전달한다. 기본 서버는 DB 연결이나 DB 워커를 자동으로 만들지 않는다.
 
 ## `[shutdown]`
 
@@ -107,15 +117,25 @@ TCP/KCP 모두 **길이 프리픽스 프레이밍**으로 메시지 경계를 �
   ```
 - 크로스노드 전달은 `Server::RouteToSession(sid, msg)`, 데이터 버전 브로드캐스트는 `Server::PublishDataVersion(...)`, 공유 KV는 `Server::ClusterKvSet/Get`. 자세한 건 [API.md](API.md).
 
+## C++ 핸들러 스케줄러 설정 `[tasks]`
+
+| 키 | 기본값 | 환경변수 | 의미 |
+|---|---:|---|---|
+| `worker_threads` | 4 | `HELIX_TASKS__WORKER_THREADS` | Parallel, Serial, Exclusive 공용 워커 수. 양수 |
+| `room_threads` | 0 | `HELIX_TASKS__ROOM_THREADS` | Room 전용 스레드 수. 0은 비활성, 예제 파일은 2 |
+| `max_pending` | 4096 | `HELIX_TASKS__MAX_PENDING` | 모든 모드에서 실행 중이거나 대기 중인 작업 수의 상한. 양수 |
+
+세 값은 부호 없는 32비트 정수로 읽는다. 앱이 [스케줄러](TASKS.md)를 생성할 때 전달하며 실행 방식은 각 핸들러가 제출할 때 고른다. `[tasks]` 섹션 제목의 주석은 별도 줄에 쓴다.
+
 ## 선택 콘텐츠: `[mmo]` 실행 한도
 
-`[mmo]`의 `max_entities=10000`, `max_pending_commands=4096`, `max_commands_per_tick=1024`, `tick_ms=50`을 사용한다. 각각 `HELIX_MMO__MAX_ENTITIES`, `HELIX_MMO__MAX_PENDING_COMMANDS`, `HELIX_MMO__MAX_COMMANDS_PER_TICK`, `HELIX_MMO__TICK_MS`로 덮어쓴다. 모두 양수이며 잘못된 MMO 정수값은 로드 오류다. C++ `EngineConfig`와 C# `EngineConfig`는 동일 키를 사용하고 WorldLimits는 앱에서 이 값으로 구성한다.
+`[mmo]`의 `max_entities=10000`, `max_pending_commands=4096`, `max_commands_per_tick=1024`, `tick_ms=50`을 사용한다. 각각 `HELIX_MMO__MAX_ENTITIES`, `HELIX_MMO__MAX_PENDING_COMMANDS`, `HELIX_MMO__MAX_COMMANDS_PER_TICK`, `HELIX_MMO__TICK_MS`로 덮어쓴다. 모두 양수이며 잘못된 MMO 정수값은 로드 오류다. C++ `TestConfig`와 C# `EngineConfig`는 동일 키를 사용하고 WorldLimits는 앱에서 이 값으로 구성한다.
 
 C++ 전용 선택 병렬 실험은 다음 키를 추가한다. 동일한 `HELIX_MMO__*` 규칙으로 덮어쓴다.
 
 | 키 | 기본값 | 의미·검증 |
 |---|---:|---|
-| `execution` | `"sequential"` | `sequential` 또는 `parallel`. C++ 월드 샘플의 조립에서 소비 |
+| `execution` | `"sequential"` | `sequential`, `parallel` 및 Meadow의 `meadow_room`, `meadow_parallel`, `meadow_graph`, TCP 비교의 `meadow_locked`, `meadow_sector` 및 엔티티 키 그래프의 `meadow_resource`. Meadow는 `HELIX_BUILD_TASKS=ON` 필요 |
 | `worker_threads` | `4` | 프로세스에서 공유하는 콘텐츠 worker 수, 양수. I/O worker와 별도 |
 | `batch_size` | `128` | 엔티티 배치 크기, 양수 |
 | `cell_size` | `16.0` | XZ 셀 크기, 유한 양수 |
@@ -124,9 +144,9 @@ C++ 전용 선택 병렬 실험은 다음 키를 추가한다. 동일한 `HELIX_
 
 잘못된 값은 C++ 설정 로드 오류다. `parallel`은 `HELIX_BUILD_PARALLEL_MMO=ON` 빌드를 요구하며 pool 구성은 기동 후 hot reload하지 않는다. 기본 C++ `WorldInstance`와 C# 실행 모드를 변경하는 값이 아니다. [단계별 의미와 소비 지점](PARALLEL_MMO.md)을 참고한다.
 
-## `[quic]` — 예정
+## `[meadow]` — C++ Meadow 샘플
 
-QUIC(msquic) 도입 시 사용할 섹션(현재 미구현). 예정 키: `cert_file`, `key_file`, `alpn`.
+`bots`는 월드마다 생성할 서버 AI 수다. 기본값 0이며 0~10000 사이에서 `mmo.max_entities`보다 작아야 한다. 환경 변수는 `HELIX_MEADOW__BOTS`다. 혼합 부하와 리플레이 설정을 참고한다.
 
 ---
 
@@ -138,7 +158,7 @@ QUIC(msquic) 도입 시 사용할 섹션(현재 미구현). 예정 키: `cert_fi
 [network]
 ip = "0.0.0.0"
 port = 5000
-transport = "tcp"          # tcp | kcp
+transport = "tcp"
 backend = "auto"           # auto | iocp | iocp_rio
 max_connections = 10000
 backlog = 128

@@ -8,7 +8,7 @@ C++ 코어 SDK는 `#include "helix/helix.h"`로 사용한다. C ABI 소비자는
 
 ## C++ SDK
 
-### `helix::IServerApp` — 구매자가 구현하는 유일한 핵심 인터페이스
+### `helix::IServerApp` — 사용자가 구현하는 유일한 핵심 인터페이스
 
 ```cpp
 class IServerApp {
@@ -22,15 +22,20 @@ public:
 };
 ```
 
-- **스레딩**: 콜백은 워커 스레드(TCP) 또는 전송 스레드(KCP)에서 호출된다. 동일 세션의 콜백은 순서가 보장된다.
+- C++의 메시지 콜백은 TCP 입출력 워커에서 실행된다. 연결 종료 알림이 메시지 처리와 겹칠 수 있다.
 - `msg`는 콜백 동안만 유효 — 보관하려면 복사할 것.
 - `OnMessage`만 필수, 나머지는 선택 훅.
+
+### 선택 모듈 `helix::tasks`
+
+`<helix/tasks/scheduler.h>`의 `IScheduler::TrySubmit(Execution, work)`로 핸들러마다 실행 방식을 선택한다. `Serial`과 `Exclusive`는 같은 스케줄러의 자원 키별 순서를 공유한다. 비동기 작업에는 세션 ID와 메시지 복사본을 넘긴다. [실행 방식, 과부하와 종료 처리](TASKS.md)를 참고한다.
 
 ### `helix::Server` — 부트스트랩
 
 ```cpp
 Server();                                                       // 실행 파일 옆 config/helix_setup.toml 자동 로드
 static Server Server::LoadConfig(std::string_view configPath);   // 지정 경로의 TOML + 환경변수
+const config::EngineConfig* GetConfig() const noexcept;          // 생성 시 검증된 설정. 실패 시 nullptr
 int  Run(std::unique_ptr<IServerApp> app);                       // Stop/시그널까지 블로킹, 종료코드 반환
 void Stop();                                                     // 다른 스레드/시그널에서 graceful 종료
 Session* FindSession(SessionId id) noexcept;                     // 활성 세션 조회(없으면 nullptr)
@@ -50,7 +55,7 @@ SessionId Id() const noexcept;
 Status    Send(ByteSpan message);          // 프레이밍 자동, 세션별 직렬화 + 백프레셔
 void      Close(SessionCloseReason r = SessionCloseReason::Kicked);
 Endpoint  Remote() const;
-TransportType Transport() const noexcept;  // Tcp/Kcp/Quic(예약 값)
+TransportType Transport() const noexcept;  // Tcp
 void  SetUserData(void* p) noexcept;        // 앱 측 per-session 상태
 void* GetUserData() const noexcept;
 ```
@@ -84,7 +89,7 @@ g_table.Store(std::make_shared<const MyTable>(...));
 | `ByteSpan` (`std::span<const std::byte>`) | 소유권 없는 바이트 뷰 |
 | `Status` | `Ok`/`ConfigError`/`AlreadyRunning`/`NotRunning`/`InvalidSession`/`BackpressureFull`/`TransportError`/`InternalError` |
 | `SessionCloseReason` | `Normal`/`PeerClosed`/`IdleTimeout`/`IoError`/`ProtocolError`/`ServerShutdown`/`Kicked` |
-| `TransportType` | `Tcp`/`Kcp`(선택 빌드)/`Quic`(미구현 예약 값) |
+| `TransportType` | `Tcp` |
 | `Endpoint` | `{ std::string ip; uint16_t port; }` |
 
 ### 최소 예제
@@ -177,13 +182,13 @@ await server.RunAsync(new DelegateServerApp((session, message) =>
 | `RouteToSession(ulong, ReadOnlySpan<byte>)` | **로컬** 세션으로 전송, 성공 여부 반환 |
 | `Session.Send(ReadOnlySpan<byte>)`, `Close(CloseReason)` | 송신 접수 결과 반환·종료 요청 |
 
-`Session`은 sealed class다. `RouteToSession`은 Redis 라우팅이 아니며 C#에는 KCP·Redis·TLS·C++ 병렬 월드의 동등 구현이 없다. 콜백 데이터의 보관이 필요하면 소유 복사본을 만든다.
+`Session`은 sealed class다. `RouteToSession`은 Redis 라우팅이 아니며 C#에는 Redis, TLS, C++ 병렬 월드의 동등 구현이 없다. 콜백 데이터의 보관이 필요하면 소유 복사본을 만든다.
 
 ## MMO 공개 경계
 
-기본 C++ `helix::mmo`와 C# `Helix.Mmo`의 `WorldInstance`에는 이동·전투·가시성 정책을 주입한다. 입력은 `Queue*`, 상태 반영은 `Tick`, 교체는 `Replace*`, 조회는 완료 스냅샷을 사용한다. [조립 예제와 수명 계약](MMO.md)을 따른다.
+C++ 테스트용 `helix_mmo`와 C# `Helix.Mmo`의 `WorldInstance`에는 이동·전투·가시성 정책을 주입한다. 입력은 `Queue*`, 상태 반영은 `Tick`, 교체는 `Replace*`, 조회는 완료 스냅샷을 사용한다. [조립 예제와 수명 계약](MMO.md)을 따른다.
 
-C++ 선택 타깃 `helix::mmo_parallel`은 `helix/mmo/parallel_world.h`의 `ParallelWorldInstance`와 `helix/mmo/world_executor.h`의 `IWorldExecutor`를 제공한다. `QueueAreaAttack`과 공간 인덱스를 포함하며 기존 `WorldInstance`와 단계별 게임 의미가 다르다. 실행기는 `CreateSequentialWorldExecutor()` 또는 `CreateTaskflowWorldExecutor(workers)`로 주입하고 같은 실행기를 여러 월드가 공유할 수 있다. 동일 tick 내부의 서로 다른 엔티티 슬롯을 여러 worker가 갱신한다. 상세 [입력 순서·정책 동시성·예외·조회 계약](PARALLEL_MMO.md)을 확인한다.
+C++ 테스트 타깃 `helix_mmo_parallel`은 `helix/mmo/parallel_world.h`의 `ParallelWorldInstance`와 `helix/mmo/world_executor.h`의 `IWorldExecutor`를 제공한다. `QueueAreaAttack`과 공간 인덱스를 포함하며 기존 `WorldInstance`와 단계별 게임 의미가 다르다. 실행기는 `CreateSequentialWorldExecutor()` 또는 `CreateTaskflowWorldExecutor(workers)`로 주입하고 같은 실행기를 여러 월드가 공유할 수 있다. 동일 tick 내부의 서로 다른 엔티티 슬롯을 여러 worker가 갱신한다. 상세 [입력 순서·정책 동시성·예외·조회 계약](PARALLEL_MMO.md)을 확인한다.
 
 ---
 

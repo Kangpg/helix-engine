@@ -12,10 +12,15 @@
       "name": "windows-x64",
       "inherits": "vs2022",
       "displayName": "Helix — 개발용 라이브러리",
-      "description": "최초 Setup.cmd 실행 후 build/Helix/Helix.slnf를 연다.",
+      "description": "Setup.cmd core 실행 후 build/Helix/Helix.slnf를 연다.",
       "binaryDir": "${sourceDir}/build/Helix",
       "cacheVariables": {
-        "HELIX_DEPS_PREFIX": "${sourceDir}/build/helix-deps",
+        "HELIX_BUILD_PROTOCOL": "OFF",
+        "HELIX_BUILD_TASKS": "OFF",
+        "HELIX_BUILD_SERVICES": "OFF",
+        "HELIX_BUILD_PARALLEL_MMO": "OFF",
+        "HELIX_BUILD_CAPI": "OFF",
+        "HELIX_DEPS_PREFIX": "",
         "CMAKE_DEBUG_POSTFIX": "d",
         "HELIX_BUILD_SAMPLES": "OFF",
         "HELIX_BUILD_TESTS": "OFF",
@@ -36,9 +41,10 @@
     {
       "name": "windows-x64-engine-only",
       "displayName": "Windows x64 — 라이브러리만 (샘플·테스트 제외)",
-      "description": "엔진과 모듈 라이브러리만 포함하는 솔루션. 샘플·테스트 프로젝트를 생성하지 않는다.",
+      "description": "코어 라이브러리만 빌드한다.",
       "inherits": "windows-x64",
-      "binaryDir": "${sourceDir}/build/windows-x64-engine-only"
+      "binaryDir": "${sourceDir}/build/windows-x64-engine-only",
+      "cacheVariables": { "HELIX_BUILD_PROTOCOL": "OFF", "HELIX_BUILD_TASKS": "OFF" }
     }
   ],
   "buildPresets": [

@@ -4,7 +4,7 @@
 > 외부 의존성 없는 작업이라 빌드 리스크 낮음.
 
 ## 목표
-엔진을 "구매자가 바로 쓸 수 있는" 형태로 마감한다: `find_package(helix)` 소비 가능한
+엔진을 "사용자가 바로 쓸 수 있는" 형태로 마감한다: `find_package(helix)` 소비 가능한
 설치/export, SemVer 버전, 사용 문서(퀵스타트/설정/API), 벤치마크 절차.
 
 ## 완료한 작업
@@ -57,3 +57,9 @@ python tools\echo_bot.py churn --port 5000 --clients 1000 --rounds 50
 ## 관련 문서
 - [문서 안내](../README.md)
 - README/CONFIGURATION/API: ../../README.md · ../CONFIGURATION.md · ../API.md
+
+## 후속 추가 — 2026-12-29 C++ Core SDK 독립 빌드와 설치
+
+- **패키지 분리** — `Core/CMakeLists.txt`로 `Core/`만 빌드하고 `helix` 패키지로 설치할 수 있게 했다. `Setup.cmd core`는 Debug와 Release SDK를 `build/CoreSDK`에 설치한다. 선택 모듈은 `cmake/HelixModules.cmake`에서 `helixTasks`, `helixProtocol`, `helixServices`로 각각 패키징한다.
+- **사용 구조** — 독립 구성의 `Tests`와 `GameServer`는 `find_package(helix CONFIG REQUIRED)`로 설치한 SDK를 찾는다. 테스트에 필요한 모듈은 `Modules/`에서 빌드하고 월드, 서비스, 직렬화용 테스트 설정은 `Tests/Config/TestConfig.h`와 `TestConfig.cpp`로 분리했다.
+- **Windows 검증** — 빈 디렉터리에 `Core/`만 복사해 빌드하고 설치한 SDK로 독립 `GameServer`를 빌드했다. `ctest --test-dir build/Tests -C <구성> --no-tests=error --output-on-failure`로 HelixTests의 Debug와 Release가 각각 17/17을 통과했다. 루트 Release는 17/17, `cpp/`에서 `HELIX_BUILD_PROTOCOL=OFF`로 구성한 Release는 15/15를 통과했다. `Tests/Tools/verify_parallel_world.py`로 TCP IOCP 순차 월드와 병렬 월드 통신을 확인했다. 기존 로컬 의존성을 사용한 `build/check-services-isolated`의 Release 구성(`HELIX_BUILD_SERVICES=ON`, `HELIX_BUILD_PROTOCOL=OFF`)에서 `service-contracts`를 포함한 11/11을 통과했고 `helixServices` 패키지의 별도 설치도 확인했다. Linux와 실제 Kafka 브로커 연동은 검증하지 않았다.

@@ -1,0 +1,27 @@
+name: core-sdk
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  standalone:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build an isolated Core SDK
+        shell: bash
+        run: |
+          cmake -E copy_directory Core "$RUNNER_TEMP/core-src"
+          cmake -S "$RUNNER_TEMP/core-src" -B build/core -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_FULLY_DISCONNECTED=ON
+          cmake --build build/core --config Release --parallel 2
+          cmake --install build/core --config Release --prefix "$RUNNER_TEMP/sdk"
+      - name: Build a separate consumer using only the SDK
+        shell: bash
+        run: |
+          cmake -E copy_directory GameServer "$RUNNER_TEMP/game-src"
+          cmake -S "$RUNNER_TEMP/game-src" -B build/game -DCMAKE_BUILD_TYPE=Release -Dhelix_DIR="$RUNNER_TEMP/sdk/lib/cmake/helix" -DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF -DCMAKE_DISABLE_FIND_PACKAGE_Protobuf=ON -DCMAKE_DISABLE_FIND_PACKAGE_gRPC=ON -DCMAKE_DISABLE_FIND_PACKAGE_RdKafka=ON
+          cmake --build build/game --config Release --parallel 2

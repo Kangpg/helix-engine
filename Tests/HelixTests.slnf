@@ -1,0 +1,36 @@
+{
+  "solution": {
+    "path": "..\\build\\Tests\\HelixTests.sln",
+    "projects": [
+      "MMO\\helix_world_server.vcxproj",
+      "helix_test_config.vcxproj",
+      "helix_session_partial_test.vcxproj",
+      "helix_windows_backend_test.vcxproj",
+      "helix_worker_queue_test.vcxproj",
+      "helix_async_log_test.vcxproj",
+      "helix_server_config_test.vcxproj",
+      "helix_tasks_test.vcxproj",
+      "helix_protocol_test.vcxproj",
+      "helix_serializer_test.vcxproj",
+      "helix_echo_phase1.vcxproj",
+      "helix_route_phase6.vcxproj",
+      "helix_chat_room.vcxproj",
+      "helix_task_handlers.vcxproj",
+      "Modules\\Tasks\\helix_tasks.vcxproj",
+      "Modules\\Protocol\\helix_protocol.vcxproj",
+      "Protocol\\FlatBuffers\\helix_protocol_flatbuffers.vcxproj",
+      "MMO\\helix_mmo.vcxproj",
+      "MMO\\helix_mmo_parallel.vcxproj",
+      "MMO\\helix_world_test.vcxproj",
+      "MMO\\helix_parallel_world_test.vcxproj",
+      "MMO\\helix_world_demo.vcxproj",
+      "MMO\\helix_parallel_world_benchmark.vcxproj",
+      "MMO\\helix_meadow.vcxproj",
+      "MMO\\helix_meadow_benchmark.vcxproj",
+      "MMO\\helix_meadow_mock_test.vcxproj",
+      "Benchmark\\helix_serialization_benchmark.vcxproj",
+      "Benchmark\\helix_wire_benchmark.vcxproj",
+      "Benchmark\\helix_wire_allocation_probe.vcxproj"
+    ]
+  }
+}

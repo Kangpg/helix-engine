@@ -81,7 +81,7 @@ std::string bytes;
 codec->EncodeClient({ 1, 42, helix::protocol::messages::Look{} }, bytes);
 ```
 
-기본 C++ 빌드는 선택 adapter를 제공한다. `HELIX_BUILD_FLATBUFFERS=OFF`로 제외할 수 있고, `HELIX_BUILD_PROTOCOL=OFF`는 Protobuf/FlatBuffers 모두 제외한다. 외부 CMake 소비자는 `helix::protocol_flatbuffers`를 링크한다. Google 헤더는 이 adapter의 공개 헤더에 나오지 않으며 설치된 adapter는 외부 FlatBuffers runtime 링크가 필요 없다. 기본 Helix.Protocol에는 기존 Protobuf 공개 API 호환을 위해 Google.Protobuf 의존성이 남는다. Engine/Mmo에는 serializer 패키지 의존성을 추가하지 않았다.
+C++ 테스트에서 `helix::protocol_flatbuffers`를 사용한다. `HELIX_BUILD_FLATBUFFERS=OFF`로 어댑터를 제외할 수 있다. `helixProtocol`은 Protobuf를 사용한다. 기본 코어는 직렬화 패키지 없이 빌드한다.
 
 관리 패키지는 0.4.0이다. 기본 `Helix.Protocol`에 선택 패키지 두 개를 필요한 만큼 추가한다. 기존 0.3.0 패키지/기록은 보존한다.
 
@@ -116,7 +116,7 @@ Client body는 Move/Attack/Look, Server body는 Welcome/Reply/State다. body 종
 
 ```powershell
 # 공식 같은 버전 flatc로 관리 생성 파일 재생성 (편집 금지)
-./tools/generate_serialization_schema.ps1 -Flatc ./build/flatc/flatc.exe
+./Tests/Tools/generate_serialization_schema.ps1 -Flatc ./build/flatc/flatc.exe
 cmake --preset windows-x64-full -DHELIX_FLATC_EXECUTABLE=D:/tools/flatc.exe
 cmake --build --preset windows-full-debug
 ```
@@ -125,7 +125,7 @@ C++ 생성 파일은 build 안, C# 생성 파일은 adapter의 Generated에 저�
 
 ## 검증
 
-`ctest --test-dir build/windows-x64 -C Debug --output-on-failure`, 관리 `Helix.Tests.dll`, `python tools/verify_engines.py --native-backend iocp_rio`를 사용한다.
+`ctest --test-dir build/windows-x64 -C Debug --output-on-failure`, 관리 `Helix.Tests.dll`, `python Tests/Tools/verify_engines.py --native-backend iocp_rio`를 사용한다.
 
 - 3 Client + 9 Server cases: uint64 최대값, int32 최소값, double 좌표, 모든 reply 상태, AOI 0/16/256/4096.
 - C++ → C# 및 C# → C++ Protobuf/FlatBuffers fixtures. 서로 다른 binary layout이어도 동일 DTO 필드를 대조한다. C#에서 추가한 FlatBuffers 필드를 C++가 읽는다.

@@ -4,7 +4,7 @@
 
 범용 네트워크 엔진 위에 게임 콘텐츠를 조립하는 예제 모듈이다. 이동·전투·가시성의 상태 관리와 교체 방식을 다룬다. 엔진의 기본 송수신 사용법은 [사용 가이드](USAGE.md)에 있다.
 
-`cpp/Helix.Mmo`와 `csharp/Helix.Mmo`는 각각 네트워크 엔진과 독립인 시뮬레이션 라이브러리다. C++/C#이 서로 호출하지 않으며 별도 개발·빌드·검증을 유지한다. 아래 계약은 기존 `WorldInstance` 기준이다. C++ 선택 `ParallelWorldInstance`는 한 tick 내부의 여러 writer와 별도 단계별 규칙을 제공하며 [병렬 MMO 실험](PARALLEL_MMO.md)에 설명한다.
+`Tests/MMO`와 `csharp/Helix.Mmo`는 각각 네트워크 엔진과 독립인 시뮬레이션 라이브러리다. C++/C#이 서로 호출하지 않으며 별도 개발·빌드·검증을 유지한다. 아래 계약은 기존 `WorldInstance` 기준이다. C++ 선택 `ParallelWorldInstance`는 한 tick 내부의 여러 writer와 별도 단계별 규칙을 제공하며 [병렬 MMO 실험](PARALLEL_MMO.md)에 설명한다.
 
 ## 계약
 
@@ -49,7 +49,7 @@ request_id는 중복 요청 실행 방지나 인증을 제공하지 않는다. W
 
 ## 범위와 검증
 
-C++ TCP/KCP/Redis 기존 기능은 유지한다. 순수 C#은 TCP/로컬 세션이 1차 범위이며 미구현 전송이나 cluster 설정은 오류로 보고한다. C#은 IServerTransport/ISessionTransport를 외부 구현으로 주입할 수 있다. C ABI는 C++의 선택 빌드이고 C#이 사용하지 않는다.
+C++ 서버는 TCP를 사용하고 필요할 때 Redis를 연결한다. 순수 C#은 TCP/로컬 세션이 1차 범위이며 미구현 전송이나 cluster 설정은 오류로 보고한다. C#은 IServerTransport/ISessionTransport를 외부 구현으로 주입할 수 있다. C ABI는 C++의 선택 빌드이고 C#이 사용하지 않는다.
 
 기본 `WorldInstance`는 명령 평가에 엔티티 뷰를 복사한다. C++ 게시 뷰의 ID 조회는 정렬 벡터 lower_bound, C# 조회/가시성 필터는 선형 탐색이다. 기본 샘플 AOI는 전체 엔티티를 순회한다. 대규모 동접 성능을 검증한 구현은 아니다. C++ 선택 `ParallelWorldInstance`에는 공간 인덱스와 배치 처리를 별도로 추가했지만 현재 단순 규칙의 속도 향상은 확인하지 못했다. [측정과 한계](PARALLEL_MMO.md)를 참고한다.
 
@@ -58,7 +58,7 @@ C++ TCP/KCP/Redis 기존 기능은 유지한다. 순수 C#은 TCP/로컬 세션�
 ```mermaid
 flowchart TB
     subgraph CPP["C++ 독립 프로젝트"]
-        CN["Helix.Engine · TCP/KCP<br/>IOCP 또는 IOCP+RIO / epoll · 선택 Redis"] --> CF["길이 프레임 → IPacketSerializer"] --> CA["MMO 앱 어댑터"]
+        CN["Helix.Engine / TCP<br/>IOCP 또는 IOCP+RIO / epoll / 선택 Redis"] --> CF["길이 프레임 → IPacketSerializer"] --> CA["MMO 앱 어댑터"]
         CA --> CW["Helix.Mmo · WorldInstance<br/>바운드 큐 → 단일 Tick → 불변 게시"]
         CA --> PW["선택 ParallelWorldInstance<br/>바운드 큐 → 병렬 DAG → 불변 게시"]
         CP["이동 · 전투 · AOI 인터페이스<br/>클래스 / 델리게이트 구현"] -. "인스턴스별 주입·교체" .-> CW
@@ -73,9 +73,9 @@ flowchart TB
     Schema -. "C# 생성" .-> SF
 ```
 
-양쪽 프로젝트는 런타임/바이너리를 공유하지 않는다. 계약과 테스트 시나리오를 맞추고 QUIC은 후순위로 유지한다.
+양쪽 프로젝트는 런타임/바이너리를 공유하지 않는다. TCP 메시지 계약과 테스트 시나리오를 맞춘다.
 
-`ctest`의 world-instance와 `csharp/tests/Helix.Tests`는 인스턴스 격리, 클래스/델리게이트 계약, 세 기능 교체, tick 중 교체, 바운드 큐, 실패 규칙, 불변 스냅샷을 확인한다. 관리 엔진 테스트는 분할/합친 프레임, 두 헤더/엔디안, 과대 패킷 차단, 종료 콜백, 설정 우선순위와 외부 전송 주입도 확인한다. `tools/verify_engines.py`는 두 언어의 echo/churn과 `world_bot.py` 공통 프로토콜을 실행한다.
+`ctest`의 world-instance와 `csharp/tests/Helix.Tests`는 인스턴스 격리, 클래스/델리게이트 계약, 세 기능 교체, tick 중 교체, 바운드 큐, 실패 규칙, 불변 스냅샷을 확인한다. 관리 엔진 테스트는 분할/합친 프레임, 두 헤더/엔디안, 과대 패킷 차단, 종료 콜백, 설정 우선순위와 외부 전송 주입도 확인한다. `Tests/Tools/verify_engines.py`는 두 언어의 echo/churn과 `world_bot.py` 공통 프로토콜을 실행한다.
 
 
 직렬화는 공통 메시지 DTO와 주입 IPacketSerializer로 선택한다. 기본 Protobuf와 공통 FlatBuffers, C# MemoryPack의 wire/버전/생성/검증은 [SERIALIZATION.md](SERIALIZATION.md)를 따른다. 이동·전투·AOI 인터페이스는 직렬화 라이브러리를 알지 않는다.

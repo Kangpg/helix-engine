@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.21)
+project(HelixCore VERSION 0.1.0 LANGUAGES CXX)
+option(HELIX_BUILD_CAPI "Build the C ABI library" OFF)
+if(PROJECT_IS_TOP_LEVEL AND NOT DEFINED CMAKE_DEBUG_POSTFIX)
+	set(CMAKE_DEBUG_POSTFIX d)
+endif()
+add_subdirectory(Engine)

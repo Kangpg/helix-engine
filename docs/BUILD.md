@@ -1,47 +1,58 @@
 # 빌드와 검증
 
-> 갱신: 2026-12-28. 모든 명령은 저장소 루트 기준이다. 과거 검증 이력은 [Phase 기록](phases/)에 보존한다.
+## 코어 단독 빌드
 
-## 요구 환경과 독립 빌드
+C++20 컴파일러와 CMake 3.21 이상이 필요하다. Windows에서 Visual Studio 2022 C++ 도구를 설치한 뒤 루트에서 `./Setup.cmd core`를 실행하면 Debug와 Release SDK가 `build/CoreSDK`에 설치된다. 개발용 솔루션은 `build/Helix/Helix.slnf`다. 기본 코어는 운영체제 기본 통신 기능과 스레드를 사용한다.
 
-C++은 CMake 3.21 이상·C++20 컴파일러가 필요하다. Windows 정본은 Visual Studio 2022 C++ 도구와 루트 프리셋이다. C#은 .NET 10 SDK, Python 검증 도구는 Python 3.10 이상을 사용한다. C++과 C#은 서로 빌드하거나 네이티브 DLL을 공유하지 않는다.
+[Core](../Core/CMakeLists.txt) 폴더만 복사해도 빌드할 수 있다. 아래 예시는 저장소 루트에서 시작한다.
 
-| 구성 | 기본값 | 의존성과 출력 |
+```sh
+cmake -S Core -B build/core-only -DCMAKE_BUILD_TYPE=Release
+cmake --build build/core-only --config Release --parallel 4
+cmake --install build/core-only --config Release --prefix build/CoreSDK
+cmake -S GameServer -B build/game-only -Dhelix_DIR="$PWD/build/CoreSDK/lib/cmake/helix" -DCMAKE_BUILD_TYPE=Release
+cmake --build build/game-only --config Release
+```
+
+다른 앱은 설치된 SDK를 CMake의 `CMAKE_PREFIX_PATH`에 지정하거나 `helix_DIR`에 SDK의 `lib/cmake/helix` 절대 경로를 지정한다.
+
+```cmake
+find_package(helix CONFIG REQUIRED)
+target_link_libraries(GameServer PRIVATE helix::helix)
+```
+
+## 선택 모듈
+
+루트 또는 `cpp`에서 구성할 때 필요한 옵션을 켠다. 선택 모듈마다 설치 패키지가 따로 있다. 같은 경로에 모듈을 설치해도 `find_package(helix)`는 모듈을 불러오지 않는다.
+
+| 옵션 | 설치 패키지 | 링크 대상 |
 |---|---|---|
-| C++ Engine·기존 MMO | ON | 정적 `helix::helix`, `helix::mmo` |
-| `HELIX_BUILD_PROTOCOL` | ON | 고정 Protobuf 36.2/protoc 사용. 샘플을 켜면 MMO 서버 포함 |
-| `HELIX_BUILD_FLATBUFFERS` | ON | Protocol 사용 시 고정 FlatBuffers adapter |
-| `HELIX_BUILD_KCP` | OFF | C++ 신뢰 UDP 전송. 활성화할 때만 고정된 [KCP 원본](https://github.com/skywind3000/kcp/tree/7346e366f1928dd727ecbb53253454fdaecaebb7)을 받아 SDK에 포함한다. |
-| `HELIX_BUILD_CAPI` | OFF | C ABI 공유 라이브러리, C# 실행 경로와 별개 |
-| `HELIX_BUILD_BENCHMARKS` | OFF | native 직렬화 benchmark |
-| `HELIX_BUILD_PARALLEL_MMO` | OFF | Taskflow 4.1.0과 `helix::mmo_parallel`. 테스트와 도메인 벤치마크는 각각 테스트, 샘플 옵션을 따름 |
-| `HELIX_BUILD_SAMPLES` | OFF | 샘플·데모 실행 파일(`03 Samples`) |
-| `HELIX_BUILD_TESTS` | OFF | 테스트 실행 파일과 CTest 등록(`04 Tests`). `BUILD_TESTING=OFF`이면 생성하지 않음 |
+| 기본 코어 | `helix` | `helix::helix` |
+| `HELIX_BUILD_CAPI` | `helix` | `helix::helix_capi` |
+| `HELIX_BUILD_TASKS` | `helixTasks` | `helix::tasks` |
+| `HELIX_BUILD_PROTOCOL` | `helixProtocol` | `helix::protocol` |
+| `HELIX_BUILD_SERVICES` | `helixServices` | `helix::services` |
 
-루트와 `cpp/` 직접 구성, `add_subdirectory` 모두 샘플과 테스트를 명시적으로 켠다. 기존 CMake 캐시의 값은 유지된다. 외부 의존성을 처음 복원할 때 Git과 네트워크 연결이 필요하다. KCP 소스가 이미 있으면 `-DFETCHCONTENT_SOURCE_DIR_HELIX_KCP=<절대경로>`로 `ikcp.c`, `ikcp.h`, `LICENSE`가 있는 폴더를 지정할 수 있다.
+Tasks 빌드는 Taskflow를 사용한다. Protocol은 Protobuf, Services는 Protobuf와 gRPC, RdKafka가 필요하다. 테스트와 샘플 또는 벤치마크를 처음 구성하면 Protocol이 기본으로 켜진다. MMO와 FlatBuffers 어댑터는 테스트용으로만 빌드한다.
 
 ## Windows C++
 
-### 개발용 솔루션
+### C++ 테스트 솔루션
 
-저장소 루트에서 `./Setup.cmd`를 실행한다. `cmake/dependencies`가 Protobuf·Abseil·utf8_range와 protoc·FlatBuffers·flatc를 별도 빌드해 `build/helix-deps`에 설치한다. 엔진을 Debug와 Release로 빌드해 `build/SDK`에 설치하고 예제 솔루션까지 생성한다. 외부 패키지의 버전이나 빌드 도구가 바뀌면 다시 실행한다.
+저장소 루트에서 `./Setup.cmd`를 실행하면 코어를 먼저 설치하고 [GameServer](../GameServer/CMakeLists.txt)와 [테스트 프로젝트](../Tests/CMakeLists.txt)를 각각 구성한다. 처음에는 Git과 네트워크가 필요하다. 테스트 의존성은 `build/helix-deps`에서 가져오고 Tasks와 Protocol은 테스트 빌드에서 컴파일한다. 내부 구현을 확인하는 일부 테스트는 같은 버전의 코어 비공개 헤더를 사용한다.
 
 | 열 파일 | 용도 |
 |---|---|
-| `build/Helix/Helix.slnf` | 기본 4개 라이브러리와 활성화한 선택 모듈만 표시 |
-| `build/GameServer/GameServer.slnf` | 설치한 SDK를 쓰는 독립 C++ 앱 한 개. F5로 실행 |
-| `build/windows-x64/helix-engine.sln` | 별도 전체 검증 구성. 샘플, 테스트, 외부 의존성까지 확인 |
+| `build/Helix/Helix.slnf` | 네트워크 코어 |
+| `build/GameServer/GameServer.slnf` | 설치된 SDK를 사용하는 앱 |
+| `Tests/HelixTests.slnf` | 테스트, 샘플과 벤치마크. F5로 Meadow TCP 서버 시작 |
 
-필터는 CMake가 생성한다. 원본 `.sln`에는 빌드 보조 프로젝트가 포함된다. 개발용 `windows-x64`와 기존 `windows-x64-engine-only` 프리셋은 사전 설치한 패키지를 사용한다. 개발용 SDK를 수정한 뒤에는 사용하는 구성에 맞춰 다시 설치하고 앱을 빌드한다.
+월드 서버는 `Tests/Config/meadow-tcp.toml`을 실행 파일 옆 `config/helix_setup.toml`로 복사한다. `helix_meadow_benchmark --check`는 모델별 동작을 비교한다. 코어 변경 후에는 SDK를 다시 설치한다.
 
 ```powershell
-cmake --preset windows-x64
-cmake --build --preset windows-release --parallel 4
-cmake --install build/Helix --config Release --prefix build/SDK
-cmake --build build/GameServer --config Release
+cmake --build build/Tests --config Release --parallel 4
+ctest --test-dir build/Tests -C Release --no-tests=error --output-on-failure
 ```
-
-Debug에서는 `windows-debug`와 `--config Debug`를 사용한다. 별도 SDK 소비자에게는 `build/SDK`와 `build/helix-deps` 두 경로를 `CMAKE_PREFIX_PATH`에 전달한다. gRPC·Kafka 모듈은 의존성을 별도 준비한 경우에만 `HELIX_BUILD_SERVICES=ON`으로 켠다.
 
 ### 전체 빌드와 테스트
 
@@ -88,23 +99,23 @@ dotnet run --project csharp/tests/Helix.Tests -c Release
 TCP echo 서버를 실행한 뒤 다른 터미널에서:
 
 ```powershell
-python tools/echo_bot.py --port 5000 --clients 200 --messages 50 --size 256
-python tools/echo_bot.py churn --port 5000 --clients 500 --rounds 20
+python Tests/Tools/echo_bot.py echo --port 5000 --clients 200 --messages 50 --size 256
+python Tests/Tools/echo_bot.py churn --port 5000 --clients 500 --rounds 20
 ```
 
 MMO Python 도구 준비와 C++ 두 실행 모드 검증:
 
 ```powershell
-python -m pip install --target build/protobuf-python -r tools/requirements-protobuf.txt
-python tools/generate_protocol.py
-python tools/verify_parallel_world.py --backend iocp_rio
+python -m pip install --target build/protobuf-python -r Tests/Tools/requirements-protobuf.txt
+python Tests/Tools/generate_protocol.py
+python Tests/Tools/verify_parallel_world.py --backend iocp_rio
 # 빌드·다른 검증이 끝난 뒤 순차 측정
-python tools/parallel_world_benchmark.py
+python Tests/Tools/parallel_world_benchmark.py
 ```
 
 `verify_parallel_world.py`는 로컬 C++ 순차·병렬 서버를 생성·종료하며 C#은 빌드하지 않는다. 기본 실행 파일 경로는 Windows Release다. 다른 빌드 디렉터리/플랫폼은 `--exe`, Linux는 `--backend epoll`을 전달한다. Python 생성에는 protoc 36.2가 필요하며 독립 빌드 경로는 `generate_protocol.py --protoc <경로>` 또는 `HELIX_PROTOC`로 지정한다.
 
-두 엔진 출력을 모두 검증할 환경에서는 `python tools/verify_engines.py`를 사용한다. 통신 도구의 프로세스 강제 종료는 graceful shutdown 검증이 아니다. benchmark의 로컬 결과·실행 조건은 `out/`에 생성하며 Git에는 포함하지 않는다.
+두 엔진 출력을 모두 검증할 환경에서는 `python Tests/Tools/verify_engines.py`를 사용한다. 통신 도구의 프로세스 강제 종료는 graceful shutdown 검증이 아니다. benchmark의 로컬 결과·실행 조건은 `out/`에 생성하며 Git에는 포함하지 않는다.
 
 ## 설치 소비자 검증
 
@@ -112,7 +123,7 @@ python tools/parallel_world_benchmark.py
 cmake --install build/cpp --config Release --prefix D:/sdk/helix
 ```
 
-외부 프로젝트에서 `find_package(helix CONFIG REQUIRED)`와 설치된 `helix::helix`·`helix::mmo`·선택 `helix::mmo_parallel`을 사용한다. 소비자 구성에 `-DCMAKE_PREFIX_PATH=D:/sdk/helix`를 전달한다. Protocol ON 설치물은 Protobuf 36.2.0 EXACT CMake 패키지를 찾는다. Protocol OFF SDK로 도메인 소비자를 검증하면 Protobuf 복원이 필요하지 않으며, 병렬 소비자에게 Taskflow 헤더를 노출하지 않는다.
+설치 경로를 `-DCMAKE_PREFIX_PATH=D:/sdk/helix`로 전달한다. 코어만 사용하는 앱은 `find_package(helix CONFIG REQUIRED)`로 `helix::helix`를 가져온다. `helixProtocol`을 추가로 사용하는 앱은 Protobuf 36.2.0 패키지도 준비한다.
 
 ## 선택 C++ 병렬 월드
 
@@ -121,7 +132,7 @@ cmake --preset windows-x64-full -DHELIX_BUILD_PARALLEL_MMO=ON
 cmake --build --preset windows-full-release --parallel 8
 ctest --test-dir build/windows-x64 -C Release --output-on-failure
 $env:HELIX_MMO__EXECUTION="parallel"
-./build/windows-x64/Release/helix_world_server.exe config/helix.toml
+./build/windows-x64/Release/helix_world_server.exe
 # 서버 종료 후
 Remove-Item Env:HELIX_MMO__EXECUTION
 ```

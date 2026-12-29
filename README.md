@@ -34,12 +34,11 @@
 |---|---|---|
 | 환경 | C++20, Windows/Linux | .NET 10 |
 | 기본 전송 | TCP, Windows IOCP/RIO, Linux epoll | async TCP |
-| 추가 전송 | [KCP](docs/USAGE.md#c-kcp와-redis) (`HELIX_BUILD_KCP=ON`) | 없음 |
 | 노드 간 세션 라우팅 | 선택 Redis 백플레인 | 로컬 세션 범위 |
 
 C#은 네이티브 DLL 없이 실행합니다.
 C ABI는 C++의 선택 빌드입니다.
-C#의 KCP·Redis·TLS는 미구현입니다.
+C#은 TCP를 지원하며 Redis와 TLS는 구현하지 않았습니다.
 
 ## 빠른 시작
 
@@ -50,11 +49,12 @@ cd helix-engine
 
 ### C++
 
-Windows에서 Visual Studio 2022 C++ 도구, CMake 3.21 이상, Git을 준비하고 저장소 루트에서 `./Setup.cmd`를 실행합니다.
-첫 실행은 외부 라이브러리를 내려받아 Release와 Debug로 빌드하므로 시간이 걸립니다.
+Windows에서 Visual Studio 2022 C++ 도구와 CMake 3.21 이상을 준비합니다.
 
-- 엔진 개발은 `build/Helix/Helix.slnf`를 엽니다. 기본 프로젝트는 엔진, MMO, Protobuf, FlatBuffers 네 개입니다.
-- [GameServer](GameServer/main.cpp)의 포트와 전송 방식은 [config/helix_setup.toml](GameServer/config/helix_setup.toml)에서 설정합니다.
+- 코어만 개발하거나 배포할 때는 `./Setup.cmd core`를 실행합니다. `build/Helix/Helix.slnf`에서 코어를 열고 `build/CoreSDK`만 다른 프로젝트에 전달합니다.
+- 앱과 테스트까지 열려면 Git을 준비하고 `./Setup.cmd`를 실행합니다. 첫 실행 시 테스트에 필요한 외부 라이브러리를 내려받습니다.
+- [GameServer](GameServer/main.cpp)는 설치된 코어만 링크합니다. `build/GameServer/GameServer.slnf`에서 실행하고 [서버 설정](GameServer/config/helix_setup.toml)에서 포트와 전송 방식을 지정합니다.
+- [테스트 솔루션](Tests/HelixTests.slnf)에서 F5를 누르면 Meadow TCP 서버가 시작됩니다. MMO, 벤치마크와 검증 도구는 `Tests/`에 있습니다.
 
 샘플과 테스트를 포함한 전체 빌드, Linux 빌드, SDK 갱신 방법은 [빌드 가이드](docs/BUILD.md)를 참고하세요.
 
