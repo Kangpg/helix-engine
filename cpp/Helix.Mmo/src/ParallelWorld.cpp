@@ -172,7 +172,7 @@ namespace helix::mmo
 						const auto p = behaviors.movement->Resolve({ moved[i], request, initial });
 						if (p && index.CanIndex(*p)) { moved[i].position = *p; applied[c] = 1; }
 					}
-					catch (...) { /* A user rule failure rejects this command only. */ }
+					catch (...) { /* 실패한 명령만 거부한다. */ }
 				}
 			}
 		}, _impl->options.batchSize);
@@ -223,7 +223,7 @@ namespace helix::mmo
 							{ moved[hit.attacker].id, moved[hit.target].id }, moved });
 						if (damage && *damage >= 0) { hit.damage = *damage; }
 					}
-					catch (...) { /* Rejected hit; no writes to published state. */ }
+					catch (...) { /* 거부한 공격은 반영하지 않는다. */ }
 				}
 			}
 		}, 1);

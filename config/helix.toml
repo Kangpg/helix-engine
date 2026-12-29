@@ -6,7 +6,7 @@
 [network]
 ip = "0.0.0.0"
 port = 5000
-transport = "tcp"         # tcp | kcp. quic은 예약 값이며 구현은 후순위.
+transport = "tcp"
 backend = "auto"          # auto | iocp | iocp_rio | epoll  (auto: Windows IOCP)
 max_connections = 10000
 backlog = 128

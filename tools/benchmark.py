@@ -8,7 +8,6 @@
 # 사용:
 #   python tools\benchmark.py --port 5000
 #   python tools\benchmark.py --port 5000 --out bench --label tcp-debug
-#   # 전송 비교: 서버를 tcp/kcp로 각각 띄우고 --label 만 바꿔 두 번 돌린 뒤 리포트 비교
 #
 # 산출물: <out>.csv + <out>.md  (기본 benchmark_report.csv/.md)
 # 종료코드: 모든 케이스 PASS=0, 하나라도 FAIL=1

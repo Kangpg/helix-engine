@@ -42,10 +42,9 @@ namespace helix::core
 		std::uint32_t drainTimeoutMs = 5000;   // 종료 대기 기준 시간
 		proto::FrameCodec frame{};
 
-		// 서버 간 연결 설정
 		helix::TransportType transport = helix::TransportType::Tcp;
 
-		// --- scale-out (Phase 6) ---
+		// 서버 간 연결 설정
 		bool clusterEnabled = false;
 		std::string clusterBackend = "redis";
 		std::string clusterUrl = "redis://127.0.0.1:6379/0";
@@ -86,7 +85,6 @@ namespace helix::core
 		void OnSessionOpened(helix::SessionId id) override;
 		void OnSessionClosed(helix::SessionId id) override;
 
-		// --- ITransportSink (KCP/QUIC 경로, 전송 스레드에서 호출) ---
 		void OnAccepted(transport::ConnId conn, const helix::Endpoint& remote) override;
 		void OnData(transport::ConnId conn, helix::ByteSpan bytes) override;
 		void OnClosed(transport::ConnId conn, helix::SessionCloseReason reason) override;
@@ -105,7 +103,6 @@ namespace helix::core
 		std::atomic<bool> _running{ false };
 		bool _wsaInit = false;
 
-		// 세션 등록을 주기적으로 갱신한다.
 		bool _txMode = false;
 		std::unique_ptr<transport::ITransport> _transport;
 		mutable std::mutex _txMx;
@@ -113,7 +110,7 @@ namespace helix::core
 		std::unordered_map<transport::ConnId, helix::SessionId> _connToSid;
 		std::atomic<std::uint64_t> _txSeq{ 1 };
 
-		// heartbeat(디렉터리 TTL 갱신) 전용 스레드.
+		// 세션 등록을 주기적으로 갱신한다.
 		std::thread _hbThread;
 		std::atomic<bool> _hbRunning{ false };
 

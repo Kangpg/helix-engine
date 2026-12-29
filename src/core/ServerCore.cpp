@@ -67,7 +67,6 @@ namespace helix::core
 
 		_txMode = (_cfg.transport != helix::TransportType::Tcp);
 
-		// === KCP/QUIC 경로 (ITransport, 자체 I/O) ===
 		if (_txMode)
 		{
 			_transport = transport::CreateTransport(_cfg.transport);
@@ -218,17 +217,15 @@ namespace helix::core
 
 	void ServerCore::Run()
 	{
-		// === KCP/QUIC 경로: 전송이 자체 스레드를 돌리므로 워커 없음 ===
 		if (_txMode)
 		{
-			if (_transport == nullptr) { return; }  // 시작 안 됨/이미 정리됨
+			if (_transport == nullptr) { return; }
 
 			{
 				std::unique_lock<std::mutex> lk(_stopMx);
 				_stopCv.wait(lk, [this] { return _stopRequested; });
 			}
 
-			// 전송 중단 → 모든 연결 OnClosed → 앱 OnDisconnect.
 			_transport->Stop();
 
 			_hbRunning.store(false, std::memory_order_release);
@@ -414,7 +411,6 @@ namespace helix::core
 		if (_backplane != nullptr) { _backplane->UnregisterSession(id); }
 	}
 
-	// --- ITransportSink (KCP/QUIC 전송 스레드에서 호출) ---
 
 	void ServerCore::OnAccepted(transport::ConnId conn, const helix::Endpoint& remote)
 	{
@@ -427,13 +423,12 @@ namespace helix::core
 			_txSessions.emplace(sid, sp);
 			_connToSid.emplace(conn, sid);
 		}
-		if (_backplane != nullptr) { _backplane->RegisterSession(sid); }  // 디렉터리(scale-out)
+		if (_backplane != nullptr) { _backplane->RegisterSession(sid); }
 		if (_app != nullptr) { _app->OnConnect(*sp); }
 	}
 
 	void ServerCore::OnData(transport::ConnId conn, helix::ByteSpan bytes)
 	{
-		// 세션을 shared_ptr로 잡아 콜백 도중 재진입 Close에도 살아있게 한다.
 		std::shared_ptr<TransportSession> sp;
 		{
 			std::lock_guard<std::mutex> lk(_txMx);
@@ -451,7 +446,7 @@ namespace helix::core
 			});
 		if (!ok)
 		{
-			sp->Close(helix::SessionCloseReason::ProtocolError);  // 과대/손상 프레임
+			sp->Close(helix::SessionCloseReason::ProtocolError);
 		}
 	}
 
@@ -469,11 +464,10 @@ namespace helix::core
 			_connToSid.erase(c);
 		}
 		if (!sp) { return; }
-		if (sp->MarkClosed())  // OnDisconnect 1회 보장
+		if (sp->MarkClosed())
 		{
 			if (_backplane != nullptr) { _backplane->UnregisterSession(sid); }
 			if (_app != nullptr) { _app->OnDisconnect(*sp, reason); }
 		}
-		// sp가 스코프를 벗어나며 마지막 참조면 소멸(OnDisconnect 이후 정리).
 	}
 }

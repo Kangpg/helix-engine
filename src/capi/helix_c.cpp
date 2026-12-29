@@ -172,8 +172,6 @@ size_t helix_server_session_count(helix_server* s)
 	return s == nullptr ? 0 : s->server.SessionCount();
 }
 
-/* --- scale-out (v2) -------------------------------------------------------- */
-
 helix_status helix_session_route(helix_server* s, helix_session_id target, helix_bytes msg)
 {
 	if (s == nullptr) { return HELIX_ERR_INVALID_ARG; }

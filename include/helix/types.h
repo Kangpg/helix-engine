@@ -47,13 +47,7 @@ namespace helix
 	enum class TransportType : uint8
 	{
 		Tcp = 0,
-
-		// Kcp는 HELIX_BUILD_KCP=ON으로 빌드한 C++ SDK의 신뢰 UDP 전송이다.
 		Kcp,
-
-		// UDP 기반 표준 프로토콜 (Microsoft의 msquic 라이브러리를 랩핑)
-		// TLS 1.3 암호화가 프로토콜에 내장
-		// 한 연결 안에서 여러 스트림을 독립적으로 굴리는 스트림 멀티플렉싱과, IP가 바뀌어도 연결을 유지하는 connection migration(모바일 망 전환에 유리)을 제공
 		Quic,
 	};
 
