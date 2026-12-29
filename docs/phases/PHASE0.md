@@ -47,5 +47,5 @@
 **미검증(컴파일 안 함).** 이 세션의 Linux 샌드박스가 비활성(가상화 비활성)이고 프로젝트는 Windows/MSVC/vcpkg 빌드라 헤더를 빌드에 연결해 확인하지 못했다. 현재 산출물은 컴파일 의존이 없는 인터페이스 정의이며, Visual Studio에서 빌드에 연결해 검증해야 한다.
 
 ## 관련 문서
-- 계획: ../../HELIX_ENGINE_PLAN.md
+- [문서 안내](../README.md)
 - 에이전트 정의: ../phase-logger.agent.md

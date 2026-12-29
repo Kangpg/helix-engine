@@ -55,5 +55,5 @@ python tools\echo_bot.py churn --port 5000 --clients 1000 --rounds 50
 - `cmake --preset windows-x64` 재구성 후 `cmake --build` 정상 → `cmake --install ... --prefix out` 으로 `out/include/helix`, `out/lib/helix.lib`, `out/lib/cmake/helix/helixConfig.cmake`, `out/bin/helix.dll` 생성 확인.
 
 ## 관련 문서
-- 계획: ../../HELIX_ENGINE_PLAN.md (9 상품화)
+- [문서 안내](../README.md)
 - README/CONFIGURATION/API: ../../README.md · ../CONFIGURATION.md · ../API.md

@@ -35,7 +35,7 @@ bool 표기: `true/false`, `1/0`, `yes/no`, `on/off` 모두 허용.
 **transport 선택**
 
 - `tcp` — 기본. C++ `INetBackend`(Windows IOCP/RIO·Linux epoll) 또는 C# async TCP.
-- `kcp` — C++ 신뢰 UDP. `ThirdParty/kcp/ikcp.{h,c}`는 저장소에 포함되어 있다. `backend`/`io_threads` 등 TCP 전용 키는 무시되고 KCP가 자체 UDP I/O를 돌린다.
+- `kcp` — C++ 신뢰 UDP. [KCP를 포함해 빌드](USAGE.md#c-kcp와-redis)해야 한다. 기본 빌드에서 선택하면 `Run()`은 `Status::ConfigError`를 반환한다. `backend`/`io_threads` 등 TCP 전용 키는 무시되고 KCP가 자체 UDP I/O를 돌린다.
 - `quic` — 예정(미구현). 지정 시 기동 실패.
 
 **backend(`auto`) 동작** — Windows auto/iocp는 일반 IOCP, Linux auto는 epoll이다. iocp_rio는 IOCP AcceptEx + 실제 RIO 송수신이며 초기화 실패를 기동 실패로 보고한다. C#은 자체 async TCP 경로라 RIO를 사용하지 않는다.

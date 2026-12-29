@@ -155,4 +155,4 @@ helix는 "고성능 게임 서버 코어"를 **구매자가 저수준을 몰라�
 설계**다. 따라서 질문의 구조는 **신규 구조가 아니라 이미 열려 있는 확장점**이며, 남은 건 RIO
 데이터 경로(Windows)와 per-thread reactor 러너(우선 Linux 검증)의 **구현**뿐이다.
 
-> 관련: 작업 항목은 [TODO.md](TODO.md)(1.1 RIO, 4.1 per-thread 룸), 계획은 [HELIX_ENGINE_PLAN.md](../HELIX_ENGINE_PLAN.md).
+> 관련: 작업 항목은 [TODO.md](TODO.md)(1.1 RIO, 4.1 per-thread 룸), 개발 이력은 [단계별 기록](phases/).

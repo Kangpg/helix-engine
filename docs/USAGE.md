@@ -15,7 +15,7 @@ ctest --test-dir build/windows-x64 -C Release --output-on-failure
 ./build/windows-x64/Release/helix_echo_phase1.exe
 ```
 
-기본 구성은 Protobuf·FlatBuffers를 복원한다. 코어와 기존 오프라인 MMO만 쓰려면 새 빌드 디렉터리에서 `HELIX_BUILD_PROTOCOL=OFF`, `HELIX_BUILD_PARALLEL_MMO=OFF`로 구성한다. KCP 원본 소스는 `ThirdParty/kcp/`, 어댑터는 `src/transport/kcp/`에 포함되어 있다.
+기본 구성은 Protobuf·FlatBuffers를 복원한다. 코어와 기존 오프라인 MMO만 쓰려면 새 빌드 디렉터리에서 `HELIX_BUILD_PROTOCOL=OFF`, `HELIX_BUILD_PARALLEL_MMO=OFF`로 구성한다. 기본 C++ 빌드는 TCP를 사용하며 KCP를 다운로드하지 않는다.
 
 앱은 `IServerApp`을 구현한다.
 
@@ -70,9 +70,11 @@ python tools/echo_bot.py churn --port 5000 --clients 500 --rounds 20
 
 ## C++ KCP와 Redis
 
-기동 전 `HELIX_NETWORK__TRANSPORT=kcp`로 설정하면 같은 native 앱이 KCP를 사용한다. TCP 봇 대신 `helix_kcp_echo_client`를 사용한다.
+KCP는 빌드할 때 포함하고 실행할 때 선택한다. 기본값은 `HELIX_BUILD_KCP=OFF`다. 아래는 KCP와 Windows 전용 검증 클라이언트를 함께 빌드하는 예다. 개발용 SDK는 `cmake --preset windows-x64 -DHELIX_BUILD_KCP=ON`으로 구성한 뒤 [SDK를 다시 빌드하고 설치](BUILD.md)한다.
 
 ```powershell
+cmake --preset windows-x64-full -DHELIX_BUILD_KCP=ON
+cmake --build --preset windows-full-release --target helix_echo_phase1 helix_kcp_echo_client
 $env:HELIX_NETWORK__TRANSPORT="kcp"
 ./build/windows-x64/Release/helix_echo_phase1.exe
 # 별도 터미널

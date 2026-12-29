@@ -12,7 +12,6 @@
 # =============================================================================
 
 cmake_minimum_required(VERSION 3.21)
-# C 도 활성화: KCP 원본 ikcp.c(ThirdParty/kcp)를 C로 컴파일하기 위함.
 project(helix-engine VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -41,11 +40,23 @@ set(HELIX_SOURCES
 	${HELIX_SOURCE_ROOT}/src/cluster/RedisBackplane.cpp
 	${HELIX_SOURCE_ROOT}/src/cluster/BackplaneFactory.cpp
 	${HELIX_SOURCE_ROOT}/src/transport/TransportFactory.cpp
-	${HELIX_SOURCE_ROOT}/src/transport/kcp/KcpTransport.cpp
 	${HELIX_SOURCE_ROOT}/src/core/TransportSession.cpp
-	${HELIX_SOURCE_ROOT}/ThirdParty/kcp/ikcp.c          # KCP 원본(MIT). 사용자가 vendoring 해 둘 것.
 	# ${HELIX_SOURCE_ROOT}/src/proto/FrameCodec.h  (header-only)
 )
+
+if(HELIX_BUILD_KCP)
+	include(FetchContent)
+	FetchContent_Declare(helix_kcp
+		GIT_REPOSITORY https://github.com/skywind3000/kcp.git
+		GIT_TAG 7346e366f1928dd727ecbb53253454fdaecaebb7
+		GIT_SUBMODULES ""
+		SOURCE_SUBDIR helix_sources_only)
+	# Compile the two upstream files directly, without adding KCP's own targets.
+	FetchContent_MakeAvailable(helix_kcp)
+	list(APPEND HELIX_SOURCES
+		"${HELIX_SOURCE_ROOT}/src/transport/kcp/KcpTransport.cpp"
+		"${helix_kcp_SOURCE_DIR}/ikcp.c")
+endif()
 
 # 플랫폼별 I/O 백엔드 선택 (개방/폐쇄: 새 구현 추가만으로 확장).
 if(WIN32)
@@ -59,6 +70,10 @@ endif()
 
 # 플랫폼별 링크/정의를 한 번에 적용하는 헬퍼.
 function(helix_platform_setup tgt)
+	if(HELIX_BUILD_KCP)
+		target_compile_definitions(${tgt} PRIVATE HELIX_BUILD_KCP=1)
+		target_include_directories(${tgt} PRIVATE "${helix_kcp_SOURCE_DIR}")
+	endif()
 	if(WIN32)
 		target_link_libraries(${tgt} PUBLIC ws2_32 mswsock)
 		target_compile_definitions(${tgt} PUBLIC
@@ -89,7 +104,6 @@ target_include_directories(helix
 		$<INSTALL_INTERFACE:include>                          # 설치 후 소비자: <prefix>/include
 	PRIVATE
 		${HELIX_SOURCE_ROOT}/src
-		${HELIX_SOURCE_ROOT}/ThirdParty/kcp
 )
 target_compile_features(helix PUBLIC cxx_std_20)
 helix_platform_setup(helix)
@@ -121,10 +135,10 @@ if(HELIX_BUILD_SAMPLES)
 	# --- Phase 7 KCP 에코 클라이언트 (전송 검증) ---------------------------------
 	# ikcp.c 는 helix(static)에 포함돼 있으므로 링크만으로 ikcp_* 심볼을 얻는다.
 	# 이 테스트 클라이언트는 WinSock2 직접 사용 → Windows 전용(엔진과 무관).
-	if(WIN32)
+	if(WIN32 AND HELIX_BUILD_KCP)
 		add_executable(helix_kcp_echo_client ${HELIX_SOURCE_ROOT}/samples/kcp_echo_client/main.cpp)
 		target_link_libraries(helix_kcp_echo_client PRIVATE helix)
-		target_include_directories(helix_kcp_echo_client PRIVATE ${HELIX_SOURCE_ROOT}/ThirdParty/kcp)
+		target_include_directories(helix_kcp_echo_client PRIVATE "${helix_kcp_SOURCE_DIR}")
 	endif()
 
 	# --- Phase 9 채팅 룸 샘플 (다세션 브로드캐스트 도메인 예제) -------------------
@@ -142,7 +156,6 @@ target_include_directories(helix_capi
 		$<INSTALL_INTERFACE:include>
 	PRIVATE
 		${HELIX_SOURCE_ROOT}/src
-		${HELIX_SOURCE_ROOT}/ThirdParty/kcp
 )
 target_compile_features(helix_capi PUBLIC cxx_std_20)
 helix_platform_setup(helix_capi)
@@ -168,6 +181,11 @@ message(STATUS "[Helix] C++ engine configured; optional C ABI: ${HELIX_BUILD_CAP
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 
+if(HELIX_BUILD_KCP)
+	install(FILES "${helix_kcp_SOURCE_DIR}/LICENSE"
+		DESTINATION ${CMAKE_INSTALL_DATADIR}/helix/licenses RENAME kcp-LICENSE)
+endif()
+
 set(HELIX_INSTALL_TARGETS helix)
 if(HELIX_BUILD_CAPI)
 	list(APPEND HELIX_INSTALL_TARGETS helix_capi)
@@ -178,7 +196,7 @@ install(TARGETS ${HELIX_INSTALL_TARGETS}
 	LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
 	RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 
-# 공개 헤더만 설치(${HELIX_SOURCE_ROOT}/include/helix/*). ${HELIX_SOURCE_ROOT}/src/ · ThirdParty/ 는 내부.
+# 공개 헤더만 설치(${HELIX_SOURCE_ROOT}/include/helix/*). ${HELIX_SOURCE_ROOT}/src/ 및 전송 구현은 내부.
 install(DIRECTORY ${HELIX_SOURCE_ROOT}/include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 
 install(EXPORT helixTargets

@@ -23,8 +23,7 @@ SOFTWARE.
 ---------------------------------------------------------------------------
 Third-party components
 ---------------------------------------------------------------------------
-This project embeds the following third-party software:
-
-* KCP (ikcp.c / ikcp.h) — Copyright (c) 2011 Linwei (skywind3000)
-  Licensed under the MIT License. See ThirdParty/kcp/ for the original source
-  and its copyright header.
+Optional KCP transport (HELIX_BUILD_KCP=ON)
+Copyright (c) 2017 Lin Wei (skywind3000 at gmail.com)
+MIT License. See https://github.com/skywind3000/kcp and the installed
+share/helix/licenses/kcp-LICENSE for the upstream license.

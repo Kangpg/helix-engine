@@ -11,6 +11,7 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 
+option(HELIX_BUILD_KCP "Build the optional KCP transport over UDP" OFF)
 option(HELIX_BUILD_CAPI "Build the optional native C ABI library" OFF)
 option(HELIX_BUILD_PROTOCOL "Build Protocol Buffers messages and MMO network sample" ON)
 option(HELIX_BUILD_FLATBUFFERS "Build the optional shared FlatBuffers protocol serializer" ON)

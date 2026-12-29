@@ -4,7 +4,7 @@
 
 ## 목표
 
-[계획의 현재 방향](../../HELIX_ENGINE_PLAN.md)에 따라 C++과 순수 C# 엔진을 독립 프로젝트로 분리한다. 인스턴스마다 이동·전투·AOI 기능을 작은 인터페이스 또는 델리게이트 어댑터로 주입·교체하고, 네트워크 입력과 MMO 상태 변경의 책임을 분리한다. QUIC은 후순위로 둔다.
+C++과 순수 C# 엔진을 독립 프로젝트로 분리한다. 인스턴스마다 이동·전투·AOI 기능을 작은 인터페이스 또는 델리게이트 어댑터로 주입·교체하고, 네트워크 입력과 MMO 상태 변경의 책임을 분리한다. QUIC은 후순위로 둔다.
 
 기존 Phase 0~9의 목표·검증·완료 상태는 당시의 이력으로 보존한다. 특히 Phase 8~9의 C# P/Invoke 래퍼·네이티브 DLL 동봉 방식은 이번 단계에서 순수 C# 엔진으로 대체했다.
 
@@ -39,7 +39,7 @@
 
 ### 정리
 
-- 사용하지 않는 `vcpkg.json`·`.gitmodules`와 vcpkg 프리셋을 제거했다. 현재 C++ 빌드는 vendored KCP 소스를 사용한다.
+- 사용하지 않는 `vcpkg.json`·`.gitmodules`와 vcpkg 프리셋을 제거했다. 당시에는 KCP 소스를 저장소에 포함했다. 현재 빌드 옵션은 [KCP 기록](PHASE7.md)을 참고한다.
 - C# P/Invoke 소스와 네이티브 DLL을 동봉하던 `Helix.Sdk` 프로젝트를 제거·대체했다.
 - QUIC 구현을 추가하지 않았다. C++ 기존 TCP·KCP·Redis는 유지하며, 예약된 전송 값은 동작 구현으로 소개하지 않는다.
 - 과거 `bin`·`obj`·빌드 산출물 삭제는 자동 승인 검토가 위험을 이유로 거절하여 보존했다. 남은 과거 `helix.dll` 파일은 현재 C# 프로젝트의 참조나 패키지 의존성이 아니다.
@@ -94,7 +94,7 @@ cmake --build build/refactor-consumer/output --config Debug
 
 ## 관련 문서
 
-- 계획: [HELIX_ENGINE_PLAN.md](../../HELIX_ENGINE_PLAN.md)
+- [문서 안내](../README.md)
 - 이전 단계: [PHASE9.md](./PHASE9.md)
 - 사용·빌드: [README.md](../../README.md) · [BUILD.md](../BUILD.md)
 - MMO 계약·프로토콜: [MMO.md](../MMO.md)
@@ -106,7 +106,7 @@ cmake --build build/refactor-consumer/output --config Debug
 
 ### 목표와 완료한 작업
 
-- [계획의 현재 방향](../../HELIX_ENGINE_PLAN.md)에 따라 공통 [helix_mmo.proto](../../protos/helix_mmo.proto)를 정본으로 추가했다. `ClientPacket`·`ServerPacket`의 버전·`request_id`·`oneof`, 이동·공격·조회 명령, 환영·접수 결과·월드 상태 메시지를 정의한다. 필드 번호는 재사용하지 않는다.
+- 공통 [helix_mmo.proto](../../protos/helix_mmo.proto)를 정본으로 추가했다. `ClientPacket`·`ServerPacket`의 버전·`request_id`·`oneof`, 이동·공격·조회 명령, 환영·접수 결과·월드 상태 메시지를 정의한다. 필드 번호는 재사용하지 않는다.
 - **신규 독립 모듈**: `cpp/Helix.Protocol`의 `helix::protocol` 타깃과 `csharp/Helix.Protocol`에 생성 메시지 및 Codec을 둔다. C++ 생성 헤더·schema를 install/export하고, C#은 별도 NuGet으로 패키징한다.
 - **샘플 수정**: 양쪽 WorldServer의 이전 텍스트 메시지를 4바이트 big-endian 길이 + Protobuf payload로 교체했다. 엔진의 프레이밍·바이트 메시지 계약과 MMO 도메인 규칙은 유지한다. Engine/Mmo 라이브러리는 Protobuf에 직접 의존하지 않고, WorldServer 앱이 네트워크·직렬화·월드를 조립한다.
 - **검증 계약**: 파싱 실패, 지원하지 않는 버전, 누락된 명령, 이동 목적지 누락/비유한 좌표, 공격 대상 0을 거부한다. Protobuf `oneof`는 메시지 변형을 표현하며, 모르는 추가 필드는 허용한다. 앱이 세션 ID를 도메인 요청의 행위자 ID로 주입한다.
@@ -151,7 +151,7 @@ cmake --build build/refactor-consumer/output --config Debug
 
 ### 목표와 완료한 작업
 
-- [계획의 현재 방향](../../HELIX_ENGINE_PLAN.md)에 따라 운영 wire는 Protobuf로 유지하면서 독립 benchmark에서 포맷별 크기·encode/decode·관리 할당량을 비교했다. Windows `iocp_rio`를 실제 RIO 송수신 경로로 구현하고 세션·수락·종료의 수명 계약을 검증했다.
+- 운영 wire는 Protobuf로 유지하면서 독립 benchmark에서 포맷별 크기·encode/decode·관리 할당량을 비교했다. Windows `iocp_rio`를 실제 RIO 송수신 경로로 구현하고 세션·수락·종료의 수명 계약을 검증했다.
 - **신규 백엔드**: `src/net/WindowsRioBackend`는 `INetBackend`를 구현하며 `WindowsIocpBackend`와 `RioDataPlane`을 조립한다. AcceptEx와 완료 통지는 IOCP, 실제 송수신은 RIO가 맡는다. 코어는 구체 백엔드 대신 팩토리·인터페이스를 사용한다.
 - **신규 데이터 경로**: `RioDataPlane`이 CQ/RQ·`RIONotify`·IOCP notification을 관리한다. `RioBuffer`는 `VirtualAlloc`/등록 버퍼를 컨텍스트별로 재사용하며, 등록 저장소를 취소 완료까지 유지한다. 송수신 staging copy와 공유 RQ/CQ 락을 사용하는 구현이다.
 - **수락 / 세션 수정**: 추상 소켓 생성·종료 hook으로 listen/accept 소켓의 RIO flags를 맞춘다. Session은 부분 송신 offset을 누적하고 남은 바이트를 재게시하여 프레임 순서를 유지한다. post/close를 mutex로 직렬화하며 I/O 실패·완료의 참조를 락 밖에서 `Release`한다.

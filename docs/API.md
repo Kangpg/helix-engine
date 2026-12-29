@@ -84,7 +84,7 @@ g_table.Store(std::make_shared<const MyTable>(...));
 | `ByteSpan` (`std::span<const std::byte>`) | 소유권 없는 바이트 뷰 |
 | `Status` | `Ok`/`ConfigError`/`AlreadyRunning`/`NotRunning`/`InvalidSession`/`BackpressureFull`/`TransportError`/`InternalError` |
 | `SessionCloseReason` | `Normal`/`PeerClosed`/`IdleTimeout`/`IoError`/`ProtocolError`/`ServerShutdown`/`Kicked` |
-| `TransportType` | `Tcp`/`Kcp`/`Quic`(미구현 예약 값) |
+| `TransportType` | `Tcp`/`Kcp`(선택 빌드)/`Quic`(미구현 예약 값) |
 | `Endpoint` | `{ std::string ip; uint16_t port; }` |
 
 ### 최소 예제
@@ -191,4 +191,4 @@ C++ 선택 타깃 `helix::mmo_parallel`은 `helix/mmo/parallel_world.h`의 `Para
 
 - [CONFIGURATION.md](CONFIGURATION.md) — 설정 키 전체
 - [BUILD.md](BUILD.md) — 독립 빌드·선택 모듈·검증
-- [../HELIX_ENGINE_PLAN.md](../HELIX_ENGINE_PLAN.md) — 설계/로드맵
+- [C++ SDK 설계 기록](DESIGN_DECISIONS.md)

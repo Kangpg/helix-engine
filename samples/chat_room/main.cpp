@@ -5,7 +5,7 @@
 // 시연 포인트:
 //   - 멤버 집합을 앱이 직접 관리(OnConnect 추가 / OnDisconnect 제거).
 //   - 콜백 밖의 세션은 SessionId로 Server::FindSession 재조회 후 Send.
-//   - 전송 무관(TCP/KCP) 동일 동작 — config의 transport만 바꾸면 됨.
+//   - TCP와 선택 빌드한 KCP(HELIX_BUILD_KCP=ON)에서 같은 핸들러를 사용.
 //
 // 프로토콜: 길이 프리픽스 프레이밍(서버 FrameCodec 기본 = echo_bot 기본과 동일).
 // 스모크 테스트: 클라 1개면 발신자도 수신하므로 echo_bot 으로 통과 확인 가능

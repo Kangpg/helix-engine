@@ -15,7 +15,7 @@
   - `Poll`: `GetQueuedCompletionStatusEx`로 완료 배치 회수(최대 128), `OVERLAPPED→WinIoContext` 복원(`offsetof`).
   - `Wake`: 전용 완료 키(`kWakeKey`)로 `PostQueuedCompletionStatus` — graceful shutdown 신호. `Poll`에서 `ctx==nullptr`로 전달.
 - `src/net/NetBackendFactory.h` / `.cpp` — **신규**: `CreateNetBackend(cfg)` — 플랫폼/설정별 백엔드 생성 + 능력탐지/폴백 캡슐화. (`#if _WIN32` 분기, Linux는 Phase 4 TODO)
-- `HELIX_ENGINE_PLAN.md` 2.2절 — 백엔드 선택(`auto/iocp/iocp_rio/epoll`) 표 + 폴백 규칙 + 트레이드오프 반영.
+- 당시 설계 계획 2.2절 — 백엔드 선택(`auto/iocp/iocp_rio/epoll`) 표 + 폴백 규칙 + 트레이드오프 반영.
 
 ## 설계 결정
 - **백엔드 선택은 설정 주도.** 일반 IOCP만 강제하지 않고 `IoBackendKind`로 사용자가 선택. `iocp_rio` 미지원 환경은 경고 후 `iocp` 폴백, `Name()`이 실제 활성 모드 보고.
@@ -56,5 +56,5 @@
 - 통과 시 종료코드 0(불일치/타임아웃/연결오류=1). 특히 `AcceptEx`/`OVERLAPPED` 복원, refcount 수명은 churn 모드로 실측 필수.
 
 ## 관련 문서
-- 계획: ../../HELIX_ENGINE_PLAN.md
+- [문서 안내](../README.md)
 - 이전 단계: ./PHASE0.md

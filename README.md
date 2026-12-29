@@ -33,7 +33,7 @@
 |---|---|---|
 | 환경 | C++20, Windows/Linux | .NET 10 |
 | 기본 전송 | TCP, Windows IOCP/RIO, Linux epoll | async TCP |
-| 추가 전송 | KCP | TCP |
+| 추가 전송 | [KCP](docs/USAGE.md#c-kcp와-redis) (`HELIX_BUILD_KCP=ON`) | 없음 |
 | 노드 간 세션 라우팅 | 선택 Redis 백플레인 | 로컬 세션 범위 |
 
 C#은 네이티브 DLL 없이 실행합니다.
@@ -123,7 +123,7 @@ MMO 모듈은 엔진의 활용 예제입니다. 병렬 실험의 정확성·측�
 
 [빌드/검증](docs/BUILD.md), [사용 가이드](docs/USAGE.md), [API](docs/API.md), [성능 측정](docs/BENCHMARKS.md), [전체 문서](docs/README.md)
 
-구현 구조는 [코드 지도](docs/CODE_MAP.md), 개발 이력은 [계획과 기록](HELIX_ENGINE_PLAN.md)에 있습니다.
+구현 구조는 [코드 지도](docs/CODE_MAP.md), 개발 이력은 [단계별 기록](docs/phases/)에 있습니다.
 
 ## 라이선스
 

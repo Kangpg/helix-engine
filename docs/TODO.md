@@ -1,7 +1,7 @@
 # helix-engine — 남은 작업 (TODO / 로드맵)
 
 > 기록일: 2026-06-24 · 출처: 세션 설계 논의 + [PHASE4.md](phases/PHASE4.md) 후속.
-> 계획 본문은 [HELIX_ENGINE_PLAN.md](../HELIX_ENGINE_PLAN.md), 현재 사용·지원 범위는 [README](../README.md)를 따른다.
+> 개발 이력은 [단계별 기록](phases/), 현재 사용·지원 범위는 [README](../README.md)를 따른다.
 
 ## 범례
 - ✅ **Linux 샌드박스에서 빌드·검증 가능** (바로 진행)

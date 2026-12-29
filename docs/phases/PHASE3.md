@@ -38,5 +38,5 @@
 - 봇: 기존 `tools/echo_bot.py`로 에코/churn 검증(설정 바뀐 포트 반영).
 
 ## 관련 문서
-- 계획: ../../HELIX_ENGINE_PLAN.md
+- [문서 안내](../README.md)
 - 이전 단계: ./PHASE2.md

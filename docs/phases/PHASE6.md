@@ -81,5 +81,5 @@
 5. 좀비 정리: 노드 강제 종료 후 `redis-cli keys "helix:sess:*"` 가 `session_ttl_sec` 후 비워지는지 확인.
 
 ## 관련 문서
-- 계획: ../../HELIX_ENGINE_PLAN.md (2.4 백플레인, 5 리스크)
+- [문서 안내](../README.md)
 - 이전 단계: ./PHASE5.md

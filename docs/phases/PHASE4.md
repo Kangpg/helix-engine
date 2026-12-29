@@ -99,5 +99,5 @@
   검증 불가).
 
 ## 관련 문서
-- 계획: ../../HELIX_ENGINE_PLAN.md
+- [문서 안내](../README.md)
 - 백엔드 인터페이스: ../../src/net/INetBackend.h

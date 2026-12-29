@@ -1,20 +1,14 @@
-# Phase 7 — 멀티 전송 (`ITransport`): KCP (QUIC는 후속)
+# Phase 7 — C++ 선택 전송 KCP
 
-> 기록일: 2026-06-01 · 상태: **KCP 코드 완성(런타임 검증 대기)** · QUIC(msquic)는 7b로 분리
-> 전송은 설정으로 선택(`[network] transport = tcp|kcp|quic`). 동일 IServerApp이 전송과 무관하게 동작.
+> 최초 기록 2026-06-01 · 후속 검증 2026-12-29 · Windows x64에서 KCP 선택 빌드와 UDP 에코 검증 완료
 
-## 목표
-세션/프레이밍 위에서 전송을 갈아끼운다. Phase 1~2의 TCP는 INetBackend(IOCP)에
-직접 묶여 있었고 `ITransport`는 선언만 있었다 → 이번에 **전송 추상화를 실제 배선**하고
-KCP(저지연 신뢰 UDP)를 첫 비-TCP 전송으로 추가했다. 사용자 결정에 따라 **KCP 먼저,
-QUIC는 다음**(msquic 의존성 결정 포함).
+## 2026-06-01 — 전송 추상화와 KCP 구현
 
-## 완료한 작업 (KCP)
+동일한 `IServerApp`이 TCP와 KCP에서 동작하도록 전송 경로를 분리했다. 당시에는 원본 KCP를 저장소에 포함하는 방식을 택했고 런타임 검증은 이월했다.
 
 ### KCP 전송 (`ITransport` 구현)
-- `ThirdParty/kcp/ikcp.{h,c}` — **사용자 vendoring 필요**: 원본 KCP(skywind3000/kcp, MIT). 재구현하지 않고 임베드.
 - `src/transport/kcp/KcpTransport.{h,cpp}` — **신규**. ITransport 구현:
-  - 전용 UDP 소켓 + recv 스레드 + update 스레드(자체 I/O — QUIC처럼 INetBackend 밖, backend 인자 무시).
+  - 전용 UDP 소켓과 수신·갱신 스레드를 사용한다. `INetBackend` 경로와 독립적으로 동작한다.
   - **remote 주소(sockaddr 바이트)로 연결 디먹스**. 새 주소 = 새 연결(`OnAccepted`). conv는 첫 패킷에서 `ikcp_getconv`.
   - `ikcp_input`→`ikcp_recv`로 조립한 바이트를 `OnData`. 송신은 `ikcp_send`+`ikcp_flush`, output 콜백이 `sendto`.
   - update 스레드가 10ms마다 `ikcp_update`(전 연결) + idle 타임아웃(기본 30s) 정리→`OnClosed`.
@@ -24,39 +18,29 @@ QUIC는 다음**(msquic 의존성 결정 포함).
 ### 코어 전송 경로 배선
 - `src/core/TransportSession.{h,cpp}` — **신규**: ITransport 기반 공개 `helix::Session` 구현. Send=프레이밍 후 `ITransport::Send`. **ServerCore가 shared_ptr로 소유**(콜백 재진입 Close 시 use-after-free 방지). FrameReader로 수신 디프레이밍.
 - `src/core/ServerCore.{h,cpp}` — **수정**: `ITransportSink` 추가 구현(`OnAccepted/OnData/OnClosed`).
-  - `_txMode = (transport != Tcp)`. TCP는 기존 Acceptor/Session/IOCP 워커 경로 그대로, KCP/QUIC는 전송이 자체 스레드를 돌리므로 워커 없음.
+  - `_txMode = (transport != Tcp)`. TCP는 기존 Acceptor/Session/IOCP 워커 경로를 유지하고 KCP는 전용 스레드로 처리한다.
   - `Start`: 백플레인(scale-out) 연결을 **두 경로 공통**으로 앞당김. txMode면 transport Init/Listen + heartbeat.
   - `Run`(txMode): stop 대기 → `transport->Stop()`(전 연결 OnClosed→OnDisconnect) → 백플레인 정리.
   - `OnAccepted`→TransportSession 생성 + `MakeSessionId(nodeId,seq)`(NodeId 임베드 동일) + 디렉터리 RegisterSession + `OnConnect`. `OnData`→FrameReader→`OnMessage`. `OnClosed`→`OnDisconnect`+Unregister.
-  - `Find`/`SessionCount`도 txMode 분기 → **scale-out(크로스노드 라우팅)·Server 공개 API가 KCP에서도 그대로 동작**.
+  - KCP 세션에도 `Find`와 `SessionCount`를 제공하고 노드 간 라우팅 경로를 연결했다.
+- `samples/kcp_echo_client/main.cpp` — Windows용 KCP 클라이언트로 기존 `helix_echo_phase1` 서버에 프레임을 보내 응답 순서와 내용을 대조한다.
 
-### 설정 / 빌드 / 검증
-- `[network] transport = tcp|kcp|quic` (EngineConfig + 검증 + helix.toml + Server.cpp 매핑).
-- `CMakeLists.txt`: `LANGUAGES C CXX`(ikcp.c를 C로 컴파일), 전송/세션 소스 + `ThirdParty/kcp/ikcp.c` + include dir, `helix_kcp_echo_client` 샘플.
-- `samples/kcp_echo_client/main.cpp` — **신규**: 원본 ikcp로 작성한 C++ 에코 클라(UDP+KCP). N개 프레임 송신→에코 순서·내용 대조→PASS/FAIL.
-  - **에코 서버는 기존 `helix_echo_phase1`을 그대로 재사용** — `HELIX_NETWORK__TRANSPORT=kcp`로 띄우면 동일 EchoApp이 KCP 위에서 동작(전송 투명성 입증).
+## 2026-12-29 — 원본 소스 제거와 선택 빌드
 
-## 설계 결정
-- **KCP 먼저, QUIC 후속** — KCP는 의존성 0(ikcp.c)이고 단독 검증 가능. msquic 확보 방식은 7b에서 결정.
-- **KCP는 자체 UDP I/O(전송 병렬 배치)** — INetBackend(IOCP)에 UDP를 끼우는 대신 전용 소켓+스레드. 단순·검증 용이. (계획서는 "UDP는 INetBackend 위" 였으나 MVP는 자체 관리; IOCP UDP 통합은 후속 최적화.)
-- **전송 투명성** — TransportKind만 바꾸면 같은 IServerApp(에코/라우팅)이 동작. TCP는 기존 고속 경로 무손상 유지.
-- **세션 수명은 shared_ptr** — 전송 콜백(타 스레드)에서의 재진입 Close에도 안전.
+- 저장소에서 원본 KCP 소스를 제거했다. `cpp/CMakeLists.txt`의 `HELIX_BUILD_KCP` 기본값은 `OFF`다. 기본 TCP 빌드에서는 KCP를 내려받거나 컴파일하지 않는다.
+- `-DHELIX_BUILD_KCP=ON`이면 `cpp/Helix.Engine/CMakeLists.txt`에서 CMake `FetchContent`로 [skywind3000/kcp](https://github.com/skywind3000/kcp/tree/7346e366f1928dd727ecbb53253454fdaecaebb7)의 고정 커밋 `7346e366f1928dd727ecbb53253454fdaecaebb7`을 자동 복원한다. 엔진에 `ikcp.c`와 전송 어댑터를 포함하고 SDK에 MIT 라이선스를 설치한다.
+- 실행 시 `[network]`의 `transport = "kcp"` 또는 `HELIX_NETWORK__TRANSPORT=kcp`로 KCP를 선택한다. 비활성 빌드는 이 설정을 거부한다.
 
-## 미완료 / 다음 단계
-- **QUIC(msquic)** — 7b. msquic 확보(vcpkg vs 사전빌드) 결정 필요. msquic은 자체 I/O라 ITransport에 그대로 흡수.
-- ikcp.c 벤더링은 사용자 작업(저장소에 두 파일). 미배치 시 빌드 실패(의도적 — 원본 그대로 쓰기 위함).
-- KCP는 현재 단일 mutex 직렬화 → 초고동접 시 샤딩/연결별 락 최적화 후속.
-- C ABI/C#에 전송 선택 노출은 후속(설정으로는 이미 가능).
+### 검증 상태
 
-## 검증 상태
-**코드 완성 / 런타임 검증 대기.** 절차(Windows):
-1. ikcp.c/ikcp.h 를 `ThirdParty/kcp/` 에 배치.
-2. 빌드: `cmake --preset windows-x64` → `cmake --build --preset windows-debug`.
-3. KCP 에코 서버: `$env:HELIX_NETWORK__TRANSPORT="kcp"; .\build\windows-x64\Debug\helix_echo_phase1.exe`
-   → 로그 `transport=kcp` + `kcp transport listening on ...:/udp`.
-4. 클라: `.\build\windows-x64\Debug\helix_kcp_echo_client.exe 127.0.0.1 5000 200 128` → `RESULT : PASS`.
-5. (옵션) cluster=on + KCP 동시: KCP 세션도 디렉터리 등록·크로스노드 라우팅 동일 동작.
+Windows x64 Release에서 두 구성 모두 `HELIX_BUILD_PROTOCOL=OFF`, C ABI·샘플·테스트 ON으로 빌드했다.
+
+| 구성 | CTest | 통신 및 설정 |
+|---|---|---|
+| 저장소 루트, KCP 기본 OFF | 3/3 통과 | TCP 에코 성공. KCP 요청 시 `ConfigError`로 종료(코드 1) |
+| `cpp/` 직접 구성, KCP ON | 3/3 통과 | 고정 커밋 자동 복원 확인. UDP 기반 KCP 에코 128바이트 200/200건 성공, 불일치 0건 |
+
+이번에는 Linux와 Redis 다중 노드 연동을 실행하지 않았다. QUIC(Phase 7b), KCP의 단일 mutex 경합 개선, C# KCP 지원은 후속 작업이다.
 
 ## 관련 문서
-- 계획: ../../HELIX_ENGINE_PLAN.md (2.3 전송 추상화)
-- 이전 단계: ./PHASE6.md
+- [빌드와 검증](../BUILD.md) · [설정](../CONFIGURATION.md) · [이전 단계](PHASE6.md)

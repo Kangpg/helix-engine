@@ -11,13 +11,14 @@ C++은 CMake 3.21 이상·C++20 컴파일러가 필요하다. Windows 정본은 
 | C++ Engine·기존 MMO | ON | 정적 `helix::helix`, `helix::mmo` |
 | `HELIX_BUILD_PROTOCOL` | ON | 고정 Protobuf 36.2/protoc 사용. 샘플을 켜면 MMO 서버 포함 |
 | `HELIX_BUILD_FLATBUFFERS` | ON | Protocol 사용 시 고정 FlatBuffers adapter |
+| `HELIX_BUILD_KCP` | OFF | C++ 신뢰 UDP 전송. 활성화할 때만 고정된 [KCP 원본](https://github.com/skywind3000/kcp/tree/7346e366f1928dd727ecbb53253454fdaecaebb7)을 받아 SDK에 포함한다. |
 | `HELIX_BUILD_CAPI` | OFF | C ABI 공유 라이브러리, C# 실행 경로와 별개 |
 | `HELIX_BUILD_BENCHMARKS` | OFF | native 직렬화 benchmark |
 | `HELIX_BUILD_PARALLEL_MMO` | OFF | Taskflow 4.1.0과 `helix::mmo_parallel`. 테스트와 도메인 벤치마크는 각각 테스트, 샘플 옵션을 따름 |
 | `HELIX_BUILD_SAMPLES` | OFF | 샘플·데모 실행 파일(`03 Samples`) |
 | `HELIX_BUILD_TESTS` | OFF | 테스트 실행 파일과 CTest 등록(`04 Tests`). `BUILD_TESTING=OFF`이면 생성하지 않음 |
 
-루트와 `cpp/` 직접 구성, `add_subdirectory` 모두 샘플과 테스트를 명시적으로 켠다. 기존 CMake 캐시의 값은 유지된다. KCP 소스는 저장소에 있고 최초 외부 의존성 복원에는 Git과 네트워크 연결이 필요하다.
+루트와 `cpp/` 직접 구성, `add_subdirectory` 모두 샘플과 테스트를 명시적으로 켠다. 기존 CMake 캐시의 값은 유지된다. 외부 의존성을 처음 복원할 때 Git과 네트워크 연결이 필요하다. KCP 소스가 이미 있으면 `-DFETCHCONTENT_SOURCE_DIR_HELIX_KCP=<절대경로>`로 `ikcp.c`, `ikcp.h`, `LICENSE`가 있는 폴더를 지정할 수 있다.
 
 ## Windows C++
 

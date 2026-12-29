@@ -35,5 +35,5 @@
 - `HELIX_SHUTDOWN__DRAIN_TIMEOUT_MS=1000` 등으로 타임아웃 동작 확인.
 
 ## 관련 문서
-- 계획: ../../HELIX_ENGINE_PLAN.md
+- [문서 안내](../README.md)
 - 이전 단계: ./PHASE3.md (Phase 4는 보류)

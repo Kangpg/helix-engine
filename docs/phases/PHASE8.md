@@ -41,5 +41,5 @@
 주의: `DllNotFoundException`이면 `helix.dll`이 작업 디렉터리/출력 폴더에 없음 → 복사하거나 PATH 설정.
 
 ## 관련 문서
-- 계획: ../../HELIX_ENGINE_PLAN.md
+- [문서 안내](../README.md)
 - C ABI: ../../include/helix/helix_c.h · 이전 단계: ./PHASE5.md

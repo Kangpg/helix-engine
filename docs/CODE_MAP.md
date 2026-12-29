@@ -1,5 +1,5 @@
 # helix-engine — 코드 지도 (CODE_MAP)
-> 코드와 불일치 시 코드가 정본. 갱신일: 2026-12-28
+> 코드와 불일치 시 코드가 정본. 갱신일: 2026-12-29
 
 ## 개요 (레이어 한눈에)
 
@@ -9,7 +9,7 @@ Helix.Engine은 연결·세션·프레이밍·송수신을 담당하는 범용 �
 
 현재 C++와 C#은 독립 엔진이다. C++ 공개 SDK는 ServerCore로 연결되며 선택 C ABI가 SDK를 감싼다. 순수 C# HelixServer는 IServerTransport에 의존하며 기본 TcpServerTransport가 async sockets/Channels를 조립한다. 두 언어의 Helix.Mmo는 네트워크에 의존하지 않고 인스턴스별 이동·전투·AOI 구현을 주입받는다. 아래 native 상세는 C++ 경로에 적용하며 C# P/Invoke 설명은 현재 경로가 아니다.
 
-C++ 코어는 INetBackend/ITransport/IBackplane에 의존하고 각 구현을 팩토리로 받는다. TCP는 backend+Acceptor+Session, KCP는 자체 UDP I/O+TransportSession 경로다. Windows는 일반 IOCP 및 실제 IOCP+RIO를 선택한다. QUIC은 미구현이며 C#과의 네이티브 호출 관계는 없다.
+C++ 코어는 INetBackend/ITransport/IBackplane에 의존하고 각 구현을 팩토리로 받는다. TCP는 backend+Acceptor+Session, KCP(`HELIX_BUILD_KCP=ON`)는 자체 UDP I/O+TransportSession 경로다. Windows는 일반 IOCP 및 실제 IOCP+RIO를 선택한다. QUIC은 미구현이며 C#과의 네이티브 호출 관계는 없다.
 
 ---
 
@@ -448,7 +448,7 @@ C++ 코어는 INetBackend/ITransport/IBackplane에 의존하고 각 구현을 �
 ## src/transport/ (전송 계층)
 
 ### ITransport.h — 전송 계층 추상화(TCP/KCP/QUIC 교체) (추상화 #2 계약)
-- 계약/역할: 동일 IServerApp이 전송과 무관하게 동작하도록 ConnId 기반 콜백으로 통일한다. TCP/KCP는 backend를 주입받고 QUIC은 무시(비대칭 흡수). 프레이밍은 코어가 담당.
+- 계약/역할: 동일 IServerApp이 전송과 무관하게 동작하도록 ConnId 기반 콜백으로 통일한다. KCP가 자체 UDP 소켓을 관리한다. 프레이밍은 코어가 담당.
 - `ConnId` (별칭) — 전송 수준 연결 식별자(SessionId 매핑 전 단계).
 - `ITransportSink` (인터페이스) — 전송→코어 방향 콜백 계약(ServerCore가 구현).
   - `OnAccepted(conn, remote)` — 새 연결 수립을 알린다. (순수가상)
@@ -456,7 +456,7 @@ C++ 코어는 INetBackend/ITransport/IBackplane에 의존하고 각 구현을 �
   - `OnClosed(conn, reason)` — 연결 종료를 알린다. (순수가상)
 - `TransportConfig` (struct) — 전송 초기화 설정(bind/backlog/maxConnections).
 - `ITransport` (인터페이스) — 전송 동작 계약.
-  - `Init(cfg, sink, backend)` — 전송을 초기화한다(TCP/KCP는 backend 사용, QUIC은 nullptr 허용). (순수가상)
+  - `Init(cfg, sink, backend)` — 전송을 초기화한다(KCP는 backend를 사용하지 않음). (순수가상)
   - `Listen()` / `Stop()` — 수신을 시작/중단한다. (순수가상)
   - `Send(conn, bytes)` — 전송 큐로 바이트를 송신한다. (순수가상)
   - `Close(conn, reason)` — 연결을 닫는다. (순수가상)
@@ -466,7 +466,7 @@ C++ 코어는 INetBackend/ITransport/IBackplane에 의존하고 각 구현을 �
 
 ### TransportFactory.cpp — TransportType에 따라 ITransport 구현 생성(DIP/OCP)
 - (전역 함수)
-  - `CreateTransport(kind)` — Kcp면 `KcpTransport`를, TCP(기존 경로)/QUIC(미구현)은 nullptr를 만든다.
+  - `CreateTransport(kind)` — KCP가 빌드된 경우에만 `KcpTransport`를 생성한다. TCP와 미지원 전송은 nullptr를 반환한다.
 
 ### kcp/KcpTransport.cpp — ikcp.c 임베드 위 서버측 디먹스 ITransport 구현(저지연 신뢰 UDP)  (크로스플랫폼)
 - `KcpConn` (struct) — 전송 연결 1개(ikcpcb + 원격 주소 + output용 소켓 핸들 + lastRecvMs).

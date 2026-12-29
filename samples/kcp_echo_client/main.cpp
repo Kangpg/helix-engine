@@ -4,7 +4,7 @@
 // helix 에코 서버를 KCP 전송으로 띄운 뒤(아래) 이 클라가 붙어 N개의 프레임을
 // 보내고 에코를 대조한다. 순수 UDP 위에서 ikcp가 신뢰·순서를 보장하는지 검증.
 //
-// 서버 기동(같은 에코 앱을 KCP로):
+// HELIX_BUILD_KCP=ON, HELIX_BUILD_SAMPLES=ON으로 빌드한 뒤 서버 기동:
 //   set HELIX_NETWORK__TRANSPORT=kcp   (PowerShell: $env:HELIX_NETWORK__TRANSPORT="kcp")
 //   helix_echo_phase1
 // 클라:

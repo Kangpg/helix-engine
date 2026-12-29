@@ -6,12 +6,10 @@
 // 세션/프레이밍 위에서 전송을 갈아끼운다. 동일 IServerApp이 전송과 무관하게
 // 동작한다.
 //   - TCP : INetBackend(IOCP/epoll)의 raw 소켓을 사용.
-//   - KCP : ikcp.c 임베드 + UDP 소켓(INetBackend 위).
-//   - QUIC: msquic 래핑. msquic은 자체 I/O 루프를 가지므로 INetBackend 아래가
-//           아니라 별도 전송으로 병렬 배치된다(이 비대칭을 인터페이스가 흡수:
-//           TCP/KCP는 backend를 주입받고, QUIC 구현은 무시한다).
+//   - KCP : HELIX_BUILD_KCP=ON 빌드에서 자체 UDP 소켓과 스레드를 사용.
+//   - QUIC: 예약된 전송 종류이며 아직 구현하지 않음.
 //
-// 콜백은 ITransportSink(코어의 SessionManager가 구현)로 올라간다.
+// 콜백은 ITransportSink(ServerCore가 구현)로 올라간다.
 // =============================================================================
 
 #include "helix/types.h"
@@ -52,7 +50,7 @@ namespace helix::transport
 	public:
 		virtual ~ITransport() = default;
 
-		// backend: TCP/KCP는 사용, QUIC 구현은 nullptr 허용.
+		// 자체 소켓을 소유한 KCP에는 backend로 nullptr가 전달된다.
 		virtual bool Init(const TransportConfig& cfg, ITransportSink& sink,
 		                   helix::net::INetBackend* backend) = 0;
 		virtual bool Listen() = 0;

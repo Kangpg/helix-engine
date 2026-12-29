@@ -52,11 +52,7 @@ namespace helix
 	{
 		Tcp = 0,
 
-		// UDP 위에 신뢰성, 순서 보장을 직접 얹은 프로토콜
-		// "임베드"는 ikcp.c(skywind3000 / kcp, MIT)를 외부 의존성 없이 소스째 넣었다는 뜻(src / transport / kcp / )
-		// TCP보다 재전송을 공격적으로 해서 지연을 낮추고 HoL blocking을 회피
-		// 대신 대역폭을 더 쓰고 연결당 상태 관리 비용이 큼
-		// FPS·MOBA·액션 MMO처럼 틱레이트 높고 지연이 곧 체감 품질
+		// Kcp는 HELIX_BUILD_KCP=ON으로 빌드한 C++ SDK의 신뢰 UDP 전송이다.
 		Kcp,
 
 		// UDP 기반 표준 프로토콜 (Microsoft의 msquic 라이브러리를 랩핑)

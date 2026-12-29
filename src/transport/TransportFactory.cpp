@@ -1,5 +1,7 @@
 #include "ITransport.h"
+#ifdef HELIX_BUILD_KCP
 #include "kcp/KcpTransport.h"
+#endif
 
 namespace helix::transport
 {
@@ -9,8 +11,10 @@ namespace helix::transport
 	{
 		switch (kind)
 		{
+#ifdef HELIX_BUILD_KCP
 		case helix::TransportType::Kcp:
 			return std::make_unique<KcpTransport>();
+#endif
 		case helix::TransportType::Quic:   // TODO(Phase 7b): msquic
 		case helix::TransportType::Tcp:    // 코어 기존 경로
 		default:

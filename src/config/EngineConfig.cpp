@@ -281,6 +281,12 @@ namespace helix::config
 		{
 			err << "network.transport must be tcp|kcp|quic (got '" << c.transport << "'); ";
 		}
+#ifndef HELIX_BUILD_KCP
+		if (c.transport == "kcp")
+		{
+			err << "network.transport=kcp requires a build with HELIX_BUILD_KCP=ON; ";
+		}
+#endif
 		if (c.backend != "auto" && c.backend != "iocp" && c.backend != "iocp_rio" && c.backend != "epoll")
 		{
 			err << "network.backend must be auto|iocp|iocp_rio|epoll (got '" << c.backend << "'); ";
